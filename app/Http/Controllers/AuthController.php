@@ -113,4 +113,42 @@ class AuthController extends Controller
             return ResponseHandler::serverError('Verification error', $exception->getMessage());
         }
     }
+
+    public function resendOtp(Request $request)
+    {
+        try {
+
+            $validator = Validator::make($request->all(), [
+                'email' => 'required|email|exists:users,email'
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $user = User::where('email', $request->email)->first();
+
+            if ($user->email_verified_at) {
+                return ResponseHandler::error('Email is already verified.', [], 400);
+            }
+
+            if ($user->otp_expires_at && Carbon::now()->lt(Carbon::parse($user->otp_expires_at)->subMinutes(8))) {
+                return ResponseHandler::error('Please wait before requesting a new OTP.', [], 429);
+            }
+
+            $newOtp = rand(100000, 999999);
+
+            $user->update([
+                'otp' => $newOtp,
+                'otp_expires_at' => Carbon::now()->addMinutes(10)
+            ]);
+
+            Mail::to($user->email)->send(new OtpMail($newOtp));
+
+            return ResponseHandler::success('A new OTP has been sent to your email.', [], 200);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Failed to resend OTP.', $exception->getMessage());
+        }
+    }
 }
