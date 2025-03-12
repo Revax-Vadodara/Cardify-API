@@ -7,6 +7,7 @@ use App\Mail\OtpMail;
 use App\Models\UserGeolocation;
 use Illuminate\Http\Request;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -18,20 +19,28 @@ class AuthController extends Controller
     public function register(Request $request)
     {
         try {
+            // Validate request
             $validator = Validator::make($request->all(), [
                 'name' => 'required|string|max:255',
                 'email' => 'required|string|email|max:255|unique:users',
                 'password' => 'required|string|min:8',
-                'phone_number' => 'nullable|string|max:20'
+                'phone_number' => 'nullable|string|max:20',
+                'latitude' => 'nullable|numeric',
+                'longitude' => 'nullable|numeric',
+                'city' => 'nullable|string|max:100',
+                'state' => 'nullable|string|max:100',
+                'country' => 'nullable|string|max:100'
             ]);
 
             if ($validator->fails()) {
                 return ResponseHandler::validationError($validator->errors());
             }
 
+            // Generate OTP
             $otp = rand(100000, 999999);
             $tenantId = $request->tenant_id ?? Str::uuid();
 
+            // Create User
             $user = User::create([
                 'id' => Str::uuid(),
                 'tenant_id' => $tenantId,
@@ -46,7 +55,7 @@ class AuthController extends Controller
                 'is_active' => false,
                 'status' => 'pending',
                 'otp' => $otp,
-                'otp_expires_at' => now()->addMinutes(10)
+                'otp_expires_at' => Carbon::now()->addMinutes(10)
             ]);
 
             Mail::to($user->email)->send(new OtpMail($otp));
@@ -55,12 +64,12 @@ class AuthController extends Controller
                 'id' => Str::uuid(),
                 'user_id' => $user->id,
                 'event_type' => 'signup',
-                'latitude' => $request->latitude ?? null,
-                'longitude' => $request->longitude ?? null,
-                'city' => $request->city ?? null,
-                'state' => $request->state ?? null,
-                'country' => $request->country ?? null,
-                'location_accuracy' => $request->location_accuracy ?? null
+                'latitude' => $request->latitude,
+                'longitude' => $request->longitude,
+                'city' => $request->city,
+                'state' => $request->state,
+                'country' => $request->country,
+                'location_accuracy' => $request->location_accuracy
             ]);
 
             return ResponseHandler::success('User registered successfully. Please verify your email.', [
@@ -74,29 +83,34 @@ class AuthController extends Controller
 
     public function verifyEmail(Request $request)
     {
-        $request->validate([
-            'email' => 'required|email',
-            'otp' => 'required|integer'
-        ]);
+        try {
+            $request->validate([
+                'email' => 'required|email',
+                'otp' => 'required|integer'
+            ]);
 
-        $user = User::where('email', $request->email)->where('otp', $request->otp)->first();
+            $user = User::where('email', $request->email)->where('otp', $request->otp)->first();
 
-        if (!$user) {
-            return ResponseHandler::error('Invalid OTP or Email');
+            if (!$user) {
+                return ResponseHandler::error('Invalid OTP or Email', [], 400);
+            }
+
+            if (Carbon::now()->greaterThan($user->otp_expires_at)) {
+                return ResponseHandler::error('OTP expired. Please request a new one.', [], 400);
+            }
+
+            $user->update([
+                'email_verified_at' => now(),
+                'is_active' => true,
+                'status' => 'active',
+                'otp' => null,
+                'otp_expires_at' => null
+            ]);
+
+            return ResponseHandler::success('Email verified successfully.', ['user' => $user]);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Verification error', $exception->getMessage());
         }
-
-        if (now()->greaterThan($user->otp_expires_at)) {
-            return ResponseHandler::error('OTP expired. Please request a new one.');
-        }
-
-        $user->update([
-            'email_verified_at' => now(),
-            'is_active' => true,
-            'status' => 'active',
-            'otp' => null,
-            'otp_expires_at' => null
-        ]);
-
-        return ResponseHandler::success('Email verified successfully. You can now log in.', ['user' => $user]);
     }
 }

@@ -31,7 +31,9 @@ class User extends Authenticatable
         'password',
         'is_active',
         'status',
-        'coordinates'
+        'coordinates',
+        'otp',
+        'otp_expires_at'
     ];
 
     protected $hidden = [

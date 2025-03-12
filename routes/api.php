@@ -13,6 +13,7 @@ Route::get('/test', function (Request $request) {
 
 //Authentication
 Route::post('/auth/register', [AuthController::class, 'register']);
+Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/auth/login', [AuthController::class, 'login']);
 
 Route::middleware('auth:api')->group(function () {
