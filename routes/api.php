@@ -32,10 +32,6 @@ Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/auth/resend-otp', [AuthController::class, 'resendOtp']);
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::get('/auth/generate-token', [AuthController::class, 'generateToken']);
+Route::middleware('auth:sanctum')->post('/auth/logout', [AuthController::class, 'logout']);
+Route::middleware('auth:sanctum')->get('/auth/profile', [AuthController::class, 'profile']);
 
-Route::middleware('auth:api')->group(function () {
-    Route::get('/user', function (Request $request) {
-        return response()->json($request->user());
-    });
-});

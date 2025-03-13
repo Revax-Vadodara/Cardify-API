@@ -361,6 +361,175 @@ class AuthController extends Controller
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/auth/logout",
+     *     summary="Logout the authenticated user",
+     *     description="Invalidates the current authentication token, logging the user out.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Logout successful",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Logout successful."),
+     *             @OA\Property(property="data", type="array", @OA\Items())
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Invalid or expired token",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Invalid or expired token."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Logout error"),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function logout(Request $request)
+    {
+        try {
+            // Ensure the user is authenticated
+            $user = $request->user();
+            if (!$user) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            // Check if the token exists before attempting to delete
+            $currentToken = $user->currentAccessToken();
+            if (!$currentToken) {
+                return ResponseHandler::error('Invalid or expired token.', [], 400);
+            }
+
+            // Revoke the user's current token
+            $currentToken->delete();
+
+            return ResponseHandler::success('Logout successful.', [], 200);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Logout error', $exception->getMessage());
+        }
+    }
+    
+    /**
+     * @OA\Get(
+     *     path="/auth/profile",
+     *     summary="Retrieve authenticated user profile",
+     *     description="Fetches the authenticated user's profile details. The request must include a valid bearer token.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="User profile retrieved successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="User profile retrieved successfully."),
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
+     *                 @OA\Property(property="name", type="string", example="John Doe"),
+     *                 @OA\Property(property="email", type="string", example="johndoe@example.com"),
+     *                 @OA\Property(property="phone_number", type="string", example="+1234567890"),
+     *                 @OA\Property(property="status", type="string", example="active"),
+     *                 @OA\Property(property="created_at", type="string", format="date-time", example="2025-03-13T12:00:00Z"),
+     *                 @OA\Property(property="updated_at", type="string", format="date-time", example="2025-03-13T12:00:00Z")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Forbidden - User is restricted",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Your account is banned. Contact support."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error retrieving profile."),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function profile(Request $request)
+    {
+        try {
+            if (!$request->user()) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            $user = $request->user();
+
+            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
+                return ResponseHandler::error("Your account is {$user->status}. Contact support.", [], 403);
+            }
+
+            return ResponseHandler::success('User profile retrieved successfully.', [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone_number' => $user->phone_number,
+                'status' => $user->status,
+                'created_at' => $user->created_at,
+                'updated_at' => $user->updated_at
+            ]);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error retrieving profile.', $exception->getMessage());
+        }
+    }
+
 
 
 }
