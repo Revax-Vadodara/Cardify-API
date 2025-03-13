@@ -12,13 +12,27 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
+            $table->char('id', 36)->primary();
+            $table->char('tenant_id', 36);
+            $table->char('subscription_id', 36)->nullable();
+            $table->char('role_id', 36)->nullable();
+            $table->string('name', 255);
+            $table->string('email', 255)->unique();
+            $table->string('username', 255)->unique();
+            $table->string('phone_number', 20)->nullable();
             $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
-            $table->rememberToken();
+            $table->string('password', 255);
+            $table->boolean('is_active')->default(1);
+            $table->enum('status', ['active', 'restricted', 'banned', 'suspended', 'pending'])->default('active');
+            $table->string('otp', 6)->nullable();
+            $table->timestamp('otp_expires_at')->nullable();
             $table->timestamps();
+            $table->softDeletes();
+
+            // Foreign Keys
+            $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
+            $table->foreign('role_id')->references('id')->on('roles')->onDelete('set null');
+            $table->foreign('subscription_id')->references('id')->on('subscriptions')->onDelete('set null');
         });
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {
@@ -29,7 +43,7 @@ return new class extends Migration
 
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->foreignId('user_id')->nullable()->index();
+            $table->char('user_id', 36)->nullable()->index();
             $table->string('ip_address', 45)->nullable();
             $table->text('user_agent')->nullable();
             $table->longText('payload');

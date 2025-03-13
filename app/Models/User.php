@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Laravel\Passport\HasApiTokens;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -31,7 +31,9 @@ class User extends Authenticatable
         'password',
         'is_active',
         'status',
-        'coordinates'
+        'coordinates',
+        'otp',
+        'otp_expires_at'
     ];
 
     protected $hidden = [

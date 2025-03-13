@@ -7,31 +7,79 @@ use App\Mail\OtpMail;
 use App\Models\UserGeolocation;
 use Illuminate\Http\Request;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Laravel\Passport\Client;
 
+/**
+ * @OA\Info(
+ *      title="Cardify API Documentation",
+ *      version="1.0.0",
+ *      description="API documentation for the authentication module of Cardify",
+ *      @OA\Contact(email="support@cardify.com"),
+ * )
+ *
+ * @OA\Tag(
+ *     name="Authentication",
+ *     description="API Endpoints for User Authentication"
+ * )
+ */
 class AuthController extends Controller
 {
+    /**
+     * @OA\Post(
+     *     path="/api/auth/register",
+     *     summary="Register a new user",
+     *     tags={"Authentication"},
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"name","email","password"},
+     *             @OA\Property(property="name", type="string", example="John Doe"),
+     *             @OA\Property(property="email", type="string", format="email", example="johndoe@example.com"),
+     *             @OA\Property(property="password", type="string", format="password", example="securePassword123"),
+     *             @OA\Property(property="phone_number", type="string", example="9876543210"),
+     *             @OA\Property(property="latitude", type="number", format="float", example="37.7749"),
+     *             @OA\Property(property="longitude", type="number", format="float", example="-122.4194"),
+     *             @OA\Property(property="city", type="string", example="San Francisco"),
+     *             @OA\Property(property="state", type="string", example="California"),
+     *             @OA\Property(property="country", type="string", example="USA"),
+     *         )
+     *     ),
+     *     @OA\Response(response=201, description="User registered successfully."),
+     *     @OA\Response(response=400, description="Validation errors."),
+     *     @OA\Response(response=500, description="Server error.")
+     * )
+     */
     public function register(Request $request)
     {
         try {
+            // Validate request
             $validator = Validator::make($request->all(), [
                 'name' => 'required|string|max:255',
                 'email' => 'required|string|email|max:255|unique:users',
                 'password' => 'required|string|min:8',
-                'phone_number' => 'nullable|string|max:20'
+                'phone_number' => 'nullable|string|max:20',
+                'latitude' => 'nullable|numeric',
+                'longitude' => 'nullable|numeric',
+                'city' => 'nullable|string|max:100',
+                'state' => 'nullable|string|max:100',
+                'country' => 'nullable|string|max:100'
             ]);
 
             if ($validator->fails()) {
                 return ResponseHandler::validationError($validator->errors());
             }
 
+            // Generate OTP
             $otp = rand(100000, 999999);
             $tenantId = $request->tenant_id ?? Str::uuid();
 
+            // Create User
             $user = User::create([
                 'id' => Str::uuid(),
                 'tenant_id' => $tenantId,
@@ -46,7 +94,7 @@ class AuthController extends Controller
                 'is_active' => false,
                 'status' => 'pending',
                 'otp' => $otp,
-                'otp_expires_at' => now()->addMinutes(10)
+                'otp_expires_at' => Carbon::now()->addMinutes(10)
             ]);
 
             Mail::to($user->email)->send(new OtpMail($otp));
@@ -55,12 +103,12 @@ class AuthController extends Controller
                 'id' => Str::uuid(),
                 'user_id' => $user->id,
                 'event_type' => 'signup',
-                'latitude' => $request->latitude ?? null,
-                'longitude' => $request->longitude ?? null,
-                'city' => $request->city ?? null,
-                'state' => $request->state ?? null,
-                'country' => $request->country ?? null,
-                'location_accuracy' => $request->location_accuracy ?? null
+                'latitude' => $request->latitude,
+                'longitude' => $request->longitude,
+                'city' => $request->city,
+                'state' => $request->state,
+                'country' => $request->country,
+                'location_accuracy' => $request->location_accuracy
             ]);
 
             return ResponseHandler::success('User registered successfully. Please verify your email.', [
@@ -72,31 +120,975 @@ class AuthController extends Controller
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/api/auth/verify-email",
+     *     summary="Verify user email using OTP",
+     *     tags={"Authentication"},
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"email","otp"},
+     *             @OA\Property(property="email", type="string", format="email", example="johndoe@example.com"),
+     *             @OA\Property(property="otp", type="integer", example=123456)
+     *         )
+     *     ),
+     *     @OA\Response(response=200, description="Email verified successfully."),
+     *     @OA\Response(response=400, description="Invalid OTP or expired."),
+     *     @OA\Response(response=500, description="Server error.")
+     * )
+     */
     public function verifyEmail(Request $request)
     {
-        $request->validate([
-            'email' => 'required|email',
-            'otp' => 'required|integer'
-        ]);
+        try {
+            $request->validate([
+                'email' => 'required|email',
+                'otp' => 'required|integer'
+            ]);
 
-        $user = User::where('email', $request->email)->where('otp', $request->otp)->first();
+            $user = User::where('email', $request->email)->where('otp', $request->otp)->first();
 
-        if (!$user) {
-            return ResponseHandler::error('Invalid OTP or Email');
+            if (!$user) {
+                return ResponseHandler::error('Invalid OTP or Email', [], 400);
+            }
+
+            if (Carbon::now()->greaterThan($user->otp_expires_at)) {
+                return ResponseHandler::error('OTP expired. Please request a new one.', [], 400);
+            }
+
+            $user->update([
+                'email_verified_at' => now(),
+                'is_active' => true,
+                'status' => 'active',
+                'otp' => null,
+                'otp_expires_at' => null
+            ]);
+
+            return ResponseHandler::success('Email verified successfully.', ['user' => $user]);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Verification error', $exception->getMessage());
         }
-
-        if (now()->greaterThan($user->otp_expires_at)) {
-            return ResponseHandler::error('OTP expired. Please request a new one.');
-        }
-
-        $user->update([
-            'email_verified_at' => now(),
-            'is_active' => true,
-            'status' => 'active',
-            'otp' => null,
-            'otp_expires_at' => null
-        ]);
-
-        return ResponseHandler::success('Email verified successfully. You can now log in.', ['user' => $user]);
     }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/resend-otp",
+     *     summary="Resend OTP for Email Verification",
+     *     description="This endpoint allows users to request a new OTP for email verification.",
+     *     tags={"Authentication"},
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"email"},
+     *             @OA\Property(property="email", type="string", format="email", example="johndoe@example.com")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="A new OTP has been sent to your email.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="A new OTP has been sent to your email.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=400,
+     *         description="Email is already verified or invalid request.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Email is already verified.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=429,
+     *         description="Too many OTP requests. Please wait before requesting a new OTP.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Please wait before requesting a new OTP.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error while resending OTP.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to resend OTP.")
+     *         )
+     *     )
+     * )
+     */
+    public function resendOtp(Request $request)
+    {
+        try {
+
+            $validator = Validator::make($request->all(), [
+                'email' => 'required|email|exists:users,email'
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $user = User::where('email', $request->email)->first();
+
+            if ($user->email_verified_at) {
+                return ResponseHandler::error('Email is already verified.', [], 400);
+            }
+
+            if ($user->otp_expires_at && Carbon::now()->lt(Carbon::parse($user->otp_expires_at)->subMinutes(8))) {
+                return ResponseHandler::error('Please wait before requesting a new OTP.', [], 429);
+            }
+
+            $newOtp = rand(100000, 999999);
+
+            $user->update([
+                'otp' => $newOtp,
+                'otp_expires_at' => Carbon::now()->addMinutes(10)
+            ]);
+
+            Mail::to($user->email)->send(new OtpMail($newOtp));
+
+            return ResponseHandler::success('A new OTP has been sent to your email.', [], 200);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Failed to resend OTP.', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/api/auth/login",
+     *     summary="User Login",
+     *     description="Authenticate user and generate a Sanctum token with 1-day expiration.",
+     *     operationId="loginUser",
+     *     tags={"Authentication"},
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"email", "password"},
+     *             @OA\Property(property="email", type="string", format="email", example="user@example.com"),
+     *             @OA\Property(property="password", type="string", format="password", example="Password@123")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Login successful",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Login successful."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="token", type="string", example="Bearer 1|qwertyuiopasdfghjklzxcvbnm"),
+     *                 @OA\Property(property="expires_at", type="string", format="date-time", example="2025-03-14T12:00:00Z"),
+     *                 @OA\Property(property="user", type="object",
+     *                     @OA\Property(property="id", type="string", example="550e8400-e29b-41d4-a716-446655440000"),
+     *                     @OA\Property(property="name", type="string", example="John Doe"),
+     *                     @OA\Property(property="email", type="string", example="user@example.com"),
+     *                     @OA\Property(property="status", type="string", example="active"),
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - Invalid credentials",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Invalid email or password."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=403,
+     *         description="Forbidden - Account not verified or restricted",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Please verify your email before logging in."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server Error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Login error"),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function login(Request $request)
+    {
+        try {
+            $validator = Validator::make($request->all(), [
+                'email' => 'required|string|email',
+                'password' => 'required|string|min:8'
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $user = User::where('email', $request->email)->first();
+
+            if (!$user || !Hash::check($request->password, $user->password)) {
+                return ResponseHandler::error('Invalid email or password.', [], 401);
+            }
+
+            if (!$user->email_verified_at) {
+                return ResponseHandler::error('Please verify your email before logging in.', [], 403);
+            }
+
+            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
+                return ResponseHandler::error('Your account is ' . $user->status . '. Contact support.', [], 403);
+            }
+
+            $token = $user->createToken('CardifyAPI')->plainTextToken;
+
+            $user->tokens()->latest()->first()->update([
+                'expires_at' => now()->addDays(1)
+            ]);
+
+            return ResponseHandler::success('Login successful.', [
+                'token' => 'Bearer ' . $token,
+                'expires_at' => now()->addDays(1),
+                'user' => $user
+            ]);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Login error', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/logout",
+     *     summary="Logout the authenticated user",
+     *     description="Invalidates the current authentication token, logging the user out.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Logout successful",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Logout successful."),
+     *             @OA\Property(property="data", type="array", @OA\Items())
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Invalid or expired token",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Invalid or expired token."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Logout error"),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function logout(Request $request)
+    {
+        try {
+            // Ensure the user is authenticated
+            $user = $request->user();
+            if (!$user) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            // Check if the token exists before attempting to delete
+            $currentToken = $user->currentAccessToken();
+            if (!$currentToken) {
+                return ResponseHandler::error('Invalid or expired token.', [], 400);
+            }
+
+            // Revoke the user's current token
+            $currentToken->delete();
+
+            return ResponseHandler::success('Logout successful.', [], 200);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Logout error', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/auth/profile",
+     *     summary="Retrieve authenticated user profile",
+     *     description="Fetches the authenticated user's profile details. The request must include a valid bearer token.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="User profile retrieved successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="User profile retrieved successfully."),
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid", example="550e8400-e29b-41d4-a716-446655440000"),
+     *                 @OA\Property(property="name", type="string", example="John Doe"),
+     *                 @OA\Property(property="email", type="string", example="johndoe@example.com"),
+     *                 @OA\Property(property="phone_number", type="string", example="+1234567890"),
+     *                 @OA\Property(property="status", type="string", example="active"),
+     *                 @OA\Property(property="created_at", type="string", format="date-time", example="2025-03-13T12:00:00Z"),
+     *                 @OA\Property(property="updated_at", type="string", format="date-time", example="2025-03-13T12:00:00Z")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Forbidden - User is restricted",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Your account is banned. Contact support."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error retrieving profile."),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function profile(Request $request)
+    {
+        try {
+            if (!$request->user()) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            $user = $request->user();
+
+            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
+                return ResponseHandler::error("Your account is {$user->status}. Contact support.", [], 403);
+            }
+
+            return ResponseHandler::success('User profile retrieved successfully.', [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone_number' => $user->phone_number,
+                'status' => $user->status,
+                'created_at' => $user->created_at,
+                'updated_at' => $user->updated_at
+            ]);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error retrieving profile.', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/auth/sessions",
+     *     summary="Fetch active user sessions",
+     *     description="Retrieve all active sessions of the authenticated user.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Active sessions retrieved successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Active sessions retrieved successfully."),
+     *             @OA\Property(
+     *                 property="sessions",
+     *                 type="array",
+     *                 @OA\Items(
+     *                     type="object",
+     *                     @OA\Property(property="id", type="integer", example=1),
+     *                     @OA\Property(property="name", type="string", example="CardifyAPI"),
+     *                     @OA\Property(property="created_at", type="string", format="date-time", example="2025-03-13 10:00:00"),
+     *                     @OA\Property(property="expires_at", type="string", format="date-time", example="2025-03-15 10:00:00"),
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=204,
+     *         description="No active sessions found",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="No active sessions found."),
+     *             @OA\Property(property="sessions", type="array", @OA\Items(type="object"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error retrieving sessions"),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function getActiveSessions(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            // Fetch all active tokens (sessions) for the authenticated user
+            $sessions = $user->tokens()->get(['id', 'name', 'created_at', 'expires_at']);
+
+            // If no sessions exist, return a 204 response (No Content)
+            if ($sessions->isEmpty()) {
+                return ResponseHandler::success('No active sessions found.', ['sessions' => []], 204);
+            }
+
+            return ResponseHandler::success('Active sessions retrieved successfully.', ['sessions' => $sessions]);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error retrieving sessions.', $exception->getMessage());
+        }
+    }
+
+
+    /**
+     * @OA\Post(
+     *     path="/auth/sessions/revoke",
+     *     summary="Revoke all active sessions",
+     *     description="Logs out the user from all active sessions by deleting all their tokens.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="All sessions revoked successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="All active sessions have been revoked."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error revoking sessions"),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function revokeAllSessions(Request $request)
+    {
+        try {
+            $user = $request->user();
+            if (!$user) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            $user->tokens()->delete();
+
+            return ResponseHandler::success('All active sessions have been revoked.');
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error revoking sessions.', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/sessions/revoke-id",
+     *     summary="Revoke a session by session ID",
+     *     description="Allows the authenticated user to revoke a specific session by session ID.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"session_id"},
+     *             @OA\Property(property="session_id", type="integer", example=9)
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Session revoked successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Session revoked successfully."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=204,
+     *         description="No active session found",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="No active session found."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Invalid session ID",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Invalid session ID provided."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error revoking session."),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    /*Todo: Need help Ask kalp what is wrong?*/
+    public function revokeSessionById(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            if (!isset($request->session_id) || !is_numeric($request->session_id)) {
+                return ResponseHandler::error('Invalid session ID provided.', [], 400);
+            }
+
+            $sessionId = (int) $request->session_id;
+
+            $session = $user->tokens()->where('id', $sessionId)->first();
+
+            if (!$session) {
+                return ResponseHandler::success('No active session found.', [], 204);
+            }
+
+            // Revoke the session
+            $session->delete();
+
+            return ResponseHandler::success('Session revoked successfully.');
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error revoking session.', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/password/change",
+     *     summary="Change user password",
+     *     description="Allows an authenticated user to change their password.",
+     *     tags={"Authentication"},
+     *     security={{ "bearerAuth":{} }},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"current_password", "new_password", "new_password_confirmation"},
+     *             @OA\Property(property="current_password", type="string", example="OldPassword123"),
+     *             @OA\Property(property="new_password", type="string", example="NewSecureP@ssword456"),
+     *             @OA\Property(property="new_password_confirmation", type="string", example="NewSecureP@ssword456")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Password changed successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Password updated successfully. Please re-login."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Bad request (Validation error or same password used)",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="New password must be different from the old password."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - User not logged in",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Please login first."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Forbidden - Incorrect current password",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Current password is incorrect."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error updating password."),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function changePassword(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user) {
+                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
+            }
+
+            $validator = Validator::make($request->all(), [
+                'current_password' => 'required|string',
+                'new_password' => 'required|string|min:8|confirmed',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            if (!Hash::check($request->current_password, $user->password)) {
+                return ResponseHandler::error('Current password is incorrect.', [], 403);
+            }
+
+            if (Hash::check($request->new_password, $user->password)) {
+                return ResponseHandler::error('New password must be different from the old password.', [], 400);
+            }
+
+            $user->update([
+                'password' => Hash::make($request->new_password),
+            ]);
+
+            $user->tokens()->delete();
+
+            return ResponseHandler::success('Password updated successfully. Please re-login.');
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error updating password.', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/password/forgot",
+     *     summary="Request password reset",
+     *     description="Sends an OTP to the user's registered email for password reset.",
+     *     tags={"Authentication"},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"email"},
+     *             @OA\Property(property="email", type="string", format="email", example="user@example.com")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="OTP sent successfully",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Password reset OTP sent successfully."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Invalid email",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Invalid email. Please check your input."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="User not found",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="No user found with this email."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error sending OTP."),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function forgotPassword(Request $request)
+    {
+        try {
+            $validator = Validator::make($request->all(), [
+                'email' => 'required|email|exists:users,email'
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $user = User::where('email', $request->email)->first();
+
+            if (!$user) {
+                return ResponseHandler::error('No user found with this email.', [], 404);
+            }
+
+            if ($user->otp_expires_at && now()->lt(Carbon::parse($user->otp_expires_at)->subMinutes(8))) {
+                return ResponseHandler::error('Please wait before requesting a new OTP.', [], 429);
+            }
+
+            $otp = rand(100000, 999999);
+
+            $user->update([
+                'otp' => $otp,
+                'otp_expires_at' => now()->addMinutes(10)
+            ]);
+
+            Mail::to($user->email)->send(new OtpMail($otp));
+
+            return ResponseHandler::success('Password reset OTP sent successfully.');
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error sending OTP.', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/auth/password/reset",
+     *     summary="Reset Password",
+     *     description="Allows a user to reset their password after verifying the OTP.",
+     *     tags={"Authentication"},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"email", "otp", "password", "password_confirmation"},
+     *             @OA\Property(property="email", type="string", format="email", example="user@example.com"),
+     *             @OA\Property(property="otp", type="integer", example=123456),
+     *             @OA\Property(property="password", type="string", format="password", example="NewPassword@123"),
+     *             @OA\Property(property="password_confirmation", type="string", format="password", example="NewPassword@123")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Password reset successful",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Password reset successfully."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Invalid OTP",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Invalid OTP or email."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="OTP expired",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="OTP has expired. Please request a new one."),
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Password validation failed",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Password validation error."),
+     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             type="object",
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Error resetting password."),
+     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *         )
+     *     )
+     * )
+     */
+    public function resetPassword(Request $request)
+    {
+        try {
+
+            $validator = Validator::make($request->all(), [
+                'email' => 'required|email|exists:users,email',
+                'otp' => 'required|integer',
+                'password' => 'required|string|min:8|confirmed'
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $user = User::where('email', $request->email)
+                ->where('otp', $request->otp)
+                ->first();
+
+            if (!$user) {
+                return ResponseHandler::error('Invalid OTP or email.', [], 400);
+            }
+
+            if (Carbon::now()->greaterThan($user->otp_expires_at)) {
+                return ResponseHandler::error('OTP has expired. Please request a new one.', [], 403);
+            }
+
+            $user->update([
+                'password' => Hash::make($request->password),
+                'otp' => null,
+                'otp_expires_at' => null
+            ]);
+
+            return ResponseHandler::success('Password reset successfully.');
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError('Error resetting password.', $exception->getMessage());
+        }
+    }
+
+
+
 }
