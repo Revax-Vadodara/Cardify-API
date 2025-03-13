@@ -34,4 +34,10 @@ Route::post('/auth/resend-otp', [AuthController::class, 'resendOtp']);
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::middleware('auth:sanctum')->post('/auth/logout', [AuthController::class, 'logout']);
 Route::middleware('auth:sanctum')->get('/auth/profile', [AuthController::class, 'profile']);
+Route::middleware('auth:sanctum')->get('/auth/sessions', [AuthController::class, 'getActiveSessions']);
+Route::middleware('auth:sanctum')->post('/auth/sessions/revoke-id', [AuthController::class, 'revokeSessionById']);
+Route::middleware('auth:sanctum')->post('/auth/revoke', [AuthController::class, 'revokeAllSessions']);
+Route::middleware('auth:sanctum')->post('/auth/password/change', [AuthController::class, 'changePassword']);
+Route::post('/auth/password/forgot', [AuthController::class, 'forgotPassword']);
+Route::post('/auth/password/reset', [AuthController::class, 'resetPassword']);
 
