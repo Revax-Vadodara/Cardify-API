@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\TenantInvitationMail;
+use App\Models\AuditLog;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Models\UserRoles;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use App\Helpers\ResponseHandler;
 use Illuminate\Support\Facades\Validator;
@@ -671,5 +676,72 @@ class TenantController extends Controller
         }
     }
 
+    public function inviteUser(Request $request)
+    {
+        try {
+            $user = $request->user();
+            if (!$user) {
+                return ResponseHandler::unauthorized("Valid authentication required.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'tenant_id' => 'required|uuid|exists:tenants,id',
+                'email' => 'required|email|max:255',
+                'role_id' => 'required|uuid|exists:roles,id'
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $tenant = Tenant::find($request->tenant_id);
+            if (!$tenant) {
+                return ResponseHandler::notFound("Tenant not found.");
+            }
+
+            // Check if user already exists
+            $existingUser = User::where('email', $request->email)->first();
+
+            if (!$existingUser) {
+                // Create a new user in pending state
+                $newUser = User::create([
+                    'id' => Str::uuid(),
+                    'email' => $request->email,
+                    'name' => 'Pending User',
+                    'username' => 'pending_' . Str::random(5),
+                    'password' => bcrypt(Str::random(12)),
+                    'is_active' => false,
+                    'status' => 'pending',
+                ]);
+
+                $userId = $newUser->id;
+            } else {
+                $userId = $existingUser->id;
+            }
+
+            // Link user to tenant in tenant_user table
+            UserRoles::updateOrCreate(
+                ['user_uuid' => $userId, 'tenant_uuid' => $tenant->id],
+                ['role_uuid' => $request->role_id]
+            );
+
+            // Send email invitation
+            Mail::to($request->email)->send(new TenantInvitationMail($tenant, $user));
+
+            // Log the action
+            AuditLog::create([
+                'id' => Str::uuid(),
+                'user_id' => $user->id,
+                'tenant_id' => $tenant->id,
+                'action' => "Invited {$request->email} to join tenant {$tenant->name}",
+                'ip_address' => $request->ip()
+            ]);
+
+            return ResponseHandler::success("Invitation sent successfully.");
+        } catch (\Throwable $exception) {
+            Log::error('Error inviting user: ' . $exception->getMessage());
+            return ResponseHandler::serverError("Error sending invitation.", $exception->getMessage());
+        }
+    }
 
 }

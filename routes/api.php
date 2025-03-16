@@ -55,6 +55,6 @@ Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
     Route::get('user/{id}', [TenantController::class, 'getUserTenants']);
     Route::post('/update', [TenantController::class, 'updateTenant']);
     Route::post('/remove', [TenantController::class, 'removeTenant']);
-    Route::post('/invite', [TenantController::class, 'inviteUsers']);
+    Route::post('/invite', [TenantController::class, 'inviteUser']); // Todo: Check with Kalp or next phase
 });
 
