@@ -84,4 +84,15 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserGeolocation::class);
     }
+
+    /**
+     * Get all tenants associated with the user (Multi-Tenancy).
+     */
+    public function tenants()
+    {
+        return $this->belongsToMany(Tenant::class, 'tenant_user', 'user_id', 'tenant_id')
+            ->withTimestamps()
+            ->withPivot('deleted_at');
+    }
+
 }

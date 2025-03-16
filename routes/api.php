@@ -50,6 +50,11 @@ Route::prefix('auth')->group(function () {
 /*Tenant Management*/
 Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [TenantController::class, 'create']);
-    Route::get('/', [TenantController::class, 'index']);
+    Route::get('/', [TenantController::class, 'getAllTenants']);
+    Route::get('/{id}', [TenantController::class, 'getSpecificTenant']);
+    Route::get('user/{id}', [TenantController::class, 'getUserTenants']);
+    Route::post('/update', [TenantController::class, 'updateTenant']);
+    Route::post('/remove', [TenantController::class, 'removeTenant']);
+    Route::post('/invite', [TenantController::class, 'inviteUsers']);
 });
 
