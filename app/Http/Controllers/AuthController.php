@@ -353,7 +353,7 @@ class AuthController extends Controller
             return ResponseHandler::success('Login successful.', [
                 'token' => 'Bearer ' . $token,
                 'expires_at' => now()->addDays(1),
-                'user' => $user
+                /*'user' => $user*/ // USE PROFILE API
             ]);
 
         } catch (\Exception $exception) {
@@ -758,7 +758,7 @@ class AuthController extends Controller
                 return ResponseHandler::error('Invalid session ID provided.', [], 400);
             }
 
-            $sessionId = (int) $request->session_id;
+            $sessionId = (int)$request->session_id;
 
             $session = $user->tokens()->where('id', $sessionId)->first();
 
@@ -1088,7 +1088,6 @@ class AuthController extends Controller
             return ResponseHandler::serverError('Error resetting password.', $exception->getMessage());
         }
     }
-
 
 
 }

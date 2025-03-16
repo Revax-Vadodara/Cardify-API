@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -22,7 +23,6 @@ class User extends Authenticatable
         'id',
         'tenant_id',
         'subscription_id',
-        'role_id',
         'name',
         'email',
         'username',
@@ -43,27 +43,56 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'is_active' => 'boolean',
-        'status' => 'string',
+        'is_active'         => 'boolean',
+        'status'            => 'string',
+        'deleted_at'        => 'datetime',
     ];
 
+    // (Optional) Explicitly define date attributes
+    protected $dates = ['deleted_at'];
+
+    /**
+     * Get the tenant this user belongs to.
+     */
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
     }
 
+    /**
+     * Get the subscription this user is associated with.
+     */
     public function subscription()
     {
         return $this->belongsTo(Subscription::class);
     }
 
-    public function role()
+    /**
+     * Get all roles assigned to the user across multiple tenants.
+     */
+    public function roles(): BelongsToMany
     {
-        return $this->belongsTo(Role::class);
+        return $this->belongsToMany(Role::class, 'user_roles', 'user_uuid', 'role_uuid')
+            ->withPivot('tenant_uuid')
+            ->withTimestamps();
     }
 
+    /**
+     * Get geolocation logs for the user.
+     */
     public function geolocation()
     {
         return $this->hasMany(UserGeolocation::class);
     }
+
+    /**
+     * Get all tenants associated with the user (Multi-Tenancy).
+     */
+    public function tenants()
+    {
+        return $this->belongsToMany(Tenant::class, 'tenant_user', 'user_id', 'tenant_id')
+            ->withTimestamps()
+            ->withPivot('deleted_at');
+    }
+
 }
