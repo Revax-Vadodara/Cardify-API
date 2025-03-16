@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class UserGeolocation extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
+
 
     protected $table = 'user_geolocation';
     protected $primaryKey = 'id';
@@ -20,7 +22,6 @@ class UserGeolocation extends Model
         'user_id',
         'session_id',
         'event_type',
-        'coordinates',
         'latitude',
         'longitude',
         'city',
@@ -30,6 +31,12 @@ class UserGeolocation extends Model
         'created_at',
         'updated_at'
     ];
+
+    protected $casts = [
+        'deleted_at' => 'datetime',
+    ];
+
+    protected $dates = ['deleted_at'];
 
     public function user()
     {

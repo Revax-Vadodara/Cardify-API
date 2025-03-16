@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
@@ -18,8 +19,6 @@ use App\Http\Controllers\AuthController;
  *      )
  * )
  */
-
-
 Route::get('/test', function (Request $request) {
     return response()->json([
         'message' => 'API is working!',
@@ -28,16 +27,29 @@ Route::get('/test', function (Request $request) {
 });
 
 //Authentication
-Route::post('/auth/register', [AuthController::class, 'register']);
-Route::post('/auth/verify-email', [AuthController::class, 'verifyEmail']);
-Route::post('/auth/resend-otp', [AuthController::class, 'resendOtp']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::middleware('auth:sanctum')->post('/auth/logout', [AuthController::class, 'logout']);
-Route::middleware('auth:sanctum')->get('/auth/profile', [AuthController::class, 'profile']);
-Route::middleware('auth:sanctum')->get('/auth/sessions', [AuthController::class, 'getActiveSessions']);
-Route::middleware('auth:sanctum')->post('/auth/sessions/revoke-id', [AuthController::class, 'revokeSessionById']);
-Route::middleware('auth:sanctum')->post('/auth/revoke', [AuthController::class, 'revokeAllSessions']);
-Route::middleware('auth:sanctum')->post('/auth/password/change', [AuthController::class, 'changePassword']);
-Route::post('/auth/password/forgot', [AuthController::class, 'forgotPassword']);
-Route::post('/auth/password/reset', [AuthController::class, 'resetPassword']);
+Route::prefix('auth')->group(function () {
+    // Public Auth Routes
+    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
+    Route::post('/resend-otp', [AuthController::class, 'resendOtp']);
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/password/forgot', [AuthController::class, 'forgotPassword']);
+    Route::post('/password/reset', [AuthController::class, 'resetPassword']);
+
+    // Protected Auth Routes
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/logout', [AuthController::class, 'logout']);
+        Route::get('/profile', [AuthController::class, 'profile']);
+        Route::get('/sessions', [AuthController::class, 'getActiveSessions']);
+        Route::post('/sessions/revoke-id', [AuthController::class, 'revokeSessionById']);
+        Route::post('/revoke', [AuthController::class, 'revokeAllSessions']);
+        Route::post('/password/change', [AuthController::class, 'changePassword']);
+    });
+});
+
+/*Tenant Management*/
+Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [TenantController::class, 'create']);
+    Route::get('/', [TenantController::class, 'index']);
+});
 
