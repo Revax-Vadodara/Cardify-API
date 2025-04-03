@@ -177,6 +177,112 @@ class RoleController extends Controller
     }
 
     /**
+     * @OA\Get(
+     *     path="/api/roles/{roleId}",
+     *     summary="Get a role by ID",
+     *     description="Retrieves a specific role by its ID. Only Super Admins can access this endpoint.",
+     *     operationId="getRoleById",
+     *     tags={"Roles"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\Parameter(
+     *         name="roleId",
+     *         in="path",
+     *         required=true,
+     *         description="UUID of the role to retrieve",
+     *         @OA\Schema(type="string", format="uuid")
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Role retrieved successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Role retrieved successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="guard_name", type="string"),
+     *                 @OA\Property(property="created_at", type="string", format="date-time"),
+     *                 @OA\Property(property="updated_at", type="string", format="date-time"),
+     *                 @OA\Property(property="deleted_at", type="string", format="date-time", nullable=true)
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized access",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins can access this.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Role not found",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Role not found.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to get role."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function getRoleById(Request $request, string $roleId)
+    {
+        try {
+            $superAdminRoleId = config('roles.super_admin_role', 'super_admin');
+
+            $user = $request->user();
+
+            if (!$user || !$user->roles()->where('roles.id', $superAdminRoleId)->exists()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
+            }
+
+            // Validate UUID format
+            if (!preg_match('/^[0-9a-fA-F\-]{36}$/', $roleId)) {
+                return ResponseHandler::validationError([
+                    'role_id' => ['The provided role ID must be a valid UUID.']
+                ]);
+            }
+
+            $role = Role::where('id', $roleId)->first();
+
+            if (!$role) {
+                return ResponseHandler::notFound("Role not found.");
+            }
+
+            return ResponseHandler::success("Role retrieved successfully.", $role);
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to get role.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
+    /**
      * @OA\Post(
      *     path="/api/roles/assign",
      *     summary="Assign a role to a user within a tenant",
@@ -240,27 +346,27 @@ class RoleController extends Controller
             }
 
             $validator = Validator::make($request->all(), [
-                'user_id'    => 'required|uuid|exists:users,id',
-                'role_id'    => 'required|uuid|exists:roles,id',
-                'tenant_id'  => 'required|uuid|exists:tenants,id',
+                'user_id' => 'required|uuid|exists:users,id',
+                'role_id' => 'required|uuid|exists:roles,id',
+                'tenant_id' => 'required|uuid|exists:tenants,id',
             ]);
 
             if ($validator->fails()) {
                 return ResponseHandler::validationError($validator->errors());
             }
 
-            $isSuperAdmin   = $user->isSuperAdmin();
-            $isTenantAdmin  = $user->isTenantAdmin($request->tenant_id);
+            $isSuperAdmin = $user->isSuperAdmin();
+            $isTenantAdmin = $user->isTenantAdmin($request->tenant_id);
 
             if (!$isSuperAdmin && !$isTenantAdmin) {
                 return ResponseHandler::forbidden("Unauthorized. Only Super Admins or Tenant Admins can perform this action.");
             }
 
             $alreadyAssigned = UserRoles::where([
-                'model_id'    => $request->user_id,
-                'role_id'     => $request->role_id,
+                'model_id' => $request->user_id,
+                'role_id' => $request->role_id,
                 'tenant_uuid' => $request->tenant_id,
-                'model_type'  => User::class,
+                'model_type' => User::class,
             ])->exists();
 
             if ($alreadyAssigned) {
@@ -268,10 +374,10 @@ class RoleController extends Controller
             }
 
             UserRoles::create([
-                'model_id'    => $request->user_id,
-                'role_id'     => $request->role_id,
+                'model_id' => $request->user_id,
+                'role_id' => $request->role_id,
                 'tenant_uuid' => $request->tenant_id,
-                'model_type'  => User::class,
+                'model_type' => User::class,
             ]);
 
             return ResponseHandler::success("Role assigned successfully.");
@@ -351,9 +457,9 @@ class RoleController extends Controller
             }
 
             $validator = Validator::make($request->all(), [
-                'user_id'    => 'required|uuid|exists:users,id',
-                'role_id'    => 'required|uuid|exists:roles,id',
-                'tenant_id'  => 'required|uuid|exists:tenants,id',
+                'user_id' => 'required|uuid|exists:users,id',
+                'role_id' => 'required|uuid|exists:roles,id',
+                'tenant_id' => 'required|uuid|exists:tenants,id',
             ]);
 
             if ($validator->fails()) {
@@ -383,7 +489,4 @@ class RoleController extends Controller
             ]);
         }
     }
-
-
-
 }

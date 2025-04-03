@@ -66,4 +66,5 @@ Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
     Route::get('/', [RoleController::class, 'getRoles']);
     Route::post('/assign', [RoleController::class, 'assignRole']);
     Route::post('/revoke', [RoleController::class, 'revokeRole']);
+    Route::get('/{roleId}', [RoleController::class, 'getRoleById']);
 });
