@@ -63,4 +63,5 @@ Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
 /*Role Management*/
 Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [RoleController::class, 'createRole']);
+    Route::get('/', [RoleController::class, 'getRoles']);
 });

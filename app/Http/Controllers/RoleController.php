@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Role;
+use App\Models\UserRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Helpers\ResponseHandler;
@@ -108,5 +109,67 @@ class RoleController extends Controller
         }
     }
 
+    /**
+     * @OA\Get(
+     *     path="/api/roles",
+     *     summary="Get all roles (optionally filtered by tenant)",
+     *     description="Returns all roles or only roles assigned within a specific tenant.",
+     *     operationId="getRoles",
+     *     tags={"Roles"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\Parameter(
+     *         name="tenant_id",
+     *         in="query",
+     *         required=false,
+     *         description="Filter roles assigned to a tenant",
+     *         @OA\Schema(type="string", format="uuid")
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Roles retrieved successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Roles retrieved successfully."),
+     *             @OA\Property(property="data", type="array", @OA\Items(
+     *                 @OA\Property(property="id", type="string", format="uuid"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="guard_name", type="string")
+     *             ))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to fetch roles."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function getRoles(Request $request)
+    {
+        try {
+            $tenantId = $request->user()->tenant_id;
+            if ($tenantId) {
+                $roleIds = UserRoles::where('tenant_uuid', $tenantId)
+                    ->distinct('role_id')
+                    ->pluck('role_id');
+
+                $roles = Role::whereIn('id', $roleIds)->get();
+            } else {
+                $roles = Role::all();
+            }
+            return ResponseHandler::success("Roles retrieved successfully.",$roles);
+        }catch (\Exception $exception){
+            return ResponseHandler::serverError("Failed to get roles.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
 
 }
