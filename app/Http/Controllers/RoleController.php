@@ -83,7 +83,7 @@ class RoleController extends Controller
             $user = $request->user();
 
             if (!$user || !$user->roles()->where('roles.id', $superAdminRoleId)->exists()) {
-                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can access this.");
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
             }
 
             $validator = Validator::make($request->all(), [
@@ -135,7 +135,10 @@ class RoleController extends Controller
      *             @OA\Property(property="data", type="array", @OA\Items(
      *                 @OA\Property(property="id", type="string", format="uuid"),
      *                 @OA\Property(property="name", type="string"),
-     *                 @OA\Property(property="guard_name", type="string")
+     *                 @OA\Property(property="guard_name", type="string"),
+     *                 @OA\Property(property="created_at", type="string", format="date-time"),
+     *                 @OA\Property(property="updated_at", type="string", format="date-time"),
+     *                 @OA\Property(property="deleted_at", type="string", format="date-time", nullable=true)
      *             ))
      *         )
      *     ),
@@ -172,4 +175,36 @@ class RoleController extends Controller
         }
     }
 
+    public function assignRole(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user) {
+                return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'user_id'   => 'required|uuid|exists:users,id',
+                'role_id'   => 'required|uuid|exists:roles,id',
+                'tenant_id' => 'required|uuid|exists:tenants,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $isSuperAdmin = $user->isSuperAdmin();
+            $isTenantAdmin = $user->isTenantAdmin($request->tenant_id);
+
+            if (!$isSuperAdmin && !$isTenantAdmin) {
+                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can access this.");
+            }
+
+        }catch (\Exception $exception){
+            return ResponseHandler::serverError("Failed to assign role.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
 }

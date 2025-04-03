@@ -1625,13 +1625,116 @@
                 ]
             }
         },
+        "/api/roles": {
+            "get": {
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Get all roles (optionally filtered by tenant)",
+                "description": "Returns all roles or only roles assigned within a specific tenant.",
+                "operationId": "getRoles",
+                "parameters": [
+                    {
+                        "name": "tenant_id",
+                        "in": "query",
+                        "description": "Filter roles assigned to a tenant",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Roles retrieved successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Roles retrieved successfully."
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "guard_name": {
+                                                        "type": "string"
+                                                    },
+                                                    "created_at": {
+                                                        "type": "string",
+                                                        "format": "date-time"
+                                                    },
+                                                    "updated_at": {
+                                                        "type": "string",
+                                                        "format": "date-time"
+                                                    },
+                                                    "deleted_at": {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "nullable": true
+                                                    }
+                                                },
+                                                "type": "object"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to fetch roles."
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/tenants/create": {
             "post": {
                 "tags": [
                     "Tenant Management"
                 ],
-                "summary": "Create a new tenant",
-                "description": "Creates a new tenant and, if the user is authenticated, updates the user's tenant_id with the newly created tenant's ID.",
+                "summary": "Create a new tenant and assign current user as tenant admin",
+                "description": "Creates a new tenant and associates the authenticated user with the tenant. Also assigns 'tenant_admin' role within this tenant.",
                 "operationId": "createTenant",
                 "requestBody": {
                     "description": "Tenant data to create a new tenant",
@@ -1662,7 +1765,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Tenant created successfully and user's tenant updated if authenticated",
+                        "description": "Tenant created and user assigned as tenant admin.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1685,7 +1788,7 @@
                         }
                     },
                     "403": {
-                        "description": "Forbidden - Unauthorized or validation error",
+                        "description": "Unauthorized or forbidden.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1696,10 +1799,11 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "example": "Unauthorized."
+                                            "example": "Unauthorized. Valid authentication required."
                                         },
                                         "errors": {
-                                            "type": "object"
+                                            "type": "object",
+                                            "nullable": true
                                         }
                                     },
                                     "type": "object"
@@ -1708,7 +1812,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error",
+                        "description": "Validation failed.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1719,7 +1823,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "example": "Validation errors."
+                                            "example": "Validation Error"
                                         },
                                         "errors": {
                                             "type": "object"
@@ -1731,7 +1835,7 @@
                         }
                     },
                     "500": {
-                        "description": "Server error while creating tenant",
+                        "description": "Server error while creating tenant.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1746,7 +1850,7 @@
                                         },
                                         "errors": {
                                             "type": "string",
-                                            "example": "Detailed error message"
+                                            "example": "Detailed exception message"
                                         }
                                     },
                                     "type": "object"

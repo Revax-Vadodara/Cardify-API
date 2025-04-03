@@ -43,9 +43,9 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'is_active'         => 'boolean',
-        'status'            => 'string',
-        'deleted_at'        => 'datetime',
+        'is_active' => 'boolean',
+        'status' => 'string',
+        'deleted_at' => 'datetime',
     ];
 
     protected $dates = ['deleted_at'];
@@ -56,6 +56,32 @@ class User extends Authenticatable
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Check whether user is super admin or not
+     */
+    public function isSuperAdmin(): bool
+    {
+        $superAdminId = config('roles.super_admin_role', 'super_admin-uuid');
+        return $this->hasRoleId($superAdminId);
+    }
+
+    /**
+     * Check whether user is Admin of the specific tenant
+     */
+    public function isTenantAdmin(string $tenantId): bool
+    {
+        return $this->hasRoleInTenant('tenant_admin', $tenantId);
+    }
+
+
+    /**
+     * Fetch roles of users
+     */
+    public function hasRoleId(string $roleId): bool
+    {
+        return $this->roles()->where('roles.id', $roleId)->exists();
     }
 
     /**

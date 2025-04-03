@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\TenantInvitationMail;
 use App\Models\AuditLog;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserRoles;
@@ -29,65 +30,59 @@ class TenantController extends Controller
     /**
      * @OA\Post(
      *     path="/tenants/create",
-     *     summary="Create a new tenant",
-     *     description="Creates a new tenant and, if the user is authenticated, updates the user's tenant_id with the newly created tenant's ID.",
+     *     summary="Create a new tenant and assign current user as tenant admin",
+     *     description="Creates a new tenant and associates the authenticated user with the tenant. Also assigns 'tenant_admin' role within this tenant.",
      *     operationId="createTenant",
      *     tags={"Tenant Management"},
      *     security={{"bearerAuth":{}}},
+     *
      *     @OA\RequestBody(
      *         required=true,
      *         description="Tenant data to create a new tenant",
      *         @OA\JsonContent(
      *             required={"name"},
-     *             @OA\Property(
-     *                 property="name",
-     *                 type="string",
-     *                 maxLength=255,
-     *                 example="Acme Corporation"
-     *             ),
-     *             @OA\Property(
-     *                 property="domain",
-     *                 type="string",
-     *                 maxLength=255,
-     *                 nullable=true,
-     *                 example="acme.com"
-     *             )
+     *             @OA\Property(property="name", type="string", maxLength=255, example="Acme Corporation"),
+     *             @OA\Property(property="domain", type="string", maxLength=255, nullable=true, example="acme.com")
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=201,
-     *         description="Tenant created successfully and user's tenant updated if authenticated",
+     *         description="Tenant created and user assigned as tenant admin.",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=true),
      *             @OA\Property(property="message", type="string", example="Tenant created successfully."),
      *             @OA\Property(property="data", ref="#/components/schemas/Tenant")
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=403,
-     *         description="Forbidden - Unauthorized or validation error",
+     *         description="Unauthorized or forbidden.",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Unauthorized."),
-     *             @OA\Property(property="errors", type="object")
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Valid authentication required."),
+     *             @OA\Property(property="errors", type="object", nullable=true)
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
-     *         description="Validation error",
+     *         description="Validation failed.",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Validation errors."),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
      *             @OA\Property(property="errors", type="object")
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=500,
-     *         description="Server error while creating tenant",
+     *         description="Server error while creating tenant.",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Error creating tenant."),
-     *             @OA\Property(property="errors", type="string", example="Detailed error message")
+     *             @OA\Property(property="errors", type="string", example="Detailed exception message")
      *         )
      *     )
      * )
@@ -95,8 +90,9 @@ class TenantController extends Controller
     public function create(Request $request)
     {
         $user = $request->user();
+
         if (!$user) {
-            return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
+            return ResponseHandler::forbidden(message: "Unauthorized. Valid authentication required.");
         }
 
         $validator = Validator::make($request->all(), [
@@ -116,9 +112,18 @@ class TenantController extends Controller
             ]);
 
             $user = $request->user();
-            if ($user) {
-                $user->tenant_id = $tenant->id;
-                $user->save();
+            $user->tenants()->syncWithoutDetaching([(string)$tenant->id]);
+            $tenantAdminRole = Role::where('name', 'tenant_admin')->first();
+
+            if ($tenantAdminRole) {
+                UserRoles::create([
+                    'model_id' => $user->id,
+                    'role_id' => $tenantAdminRole->id,
+                    'tenant_uuid' => $tenant->id,
+                    'model_type' => User::class,
+                ]);
+            } else {
+                Log::warning("Tenant Admin role not found during tenant creation.");
             }
 
             return ResponseHandler::success("Tenant created successfully.", $tenant, 201);
