@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Role;
+use App\Models\User;
 use App\Models\UserRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -167,14 +168,68 @@ class RoleController extends Controller
             } else {
                 $roles = Role::all();
             }
-            return ResponseHandler::success("Roles retrieved successfully.",$roles);
-        }catch (\Exception $exception){
+            return ResponseHandler::success("Roles retrieved successfully.", $roles);
+        } catch (\Exception $exception) {
             return ResponseHandler::serverError("Failed to get roles.", [
                 'exception' => $exception->getMessage()
             ]);
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/api/roles/assign",
+     *     summary="Assign a role to a user within a tenant",
+     *     description="Super Admin or Tenant Admins can assign roles to users scoped to a tenant.",
+     *     operationId="assignRoleToUser",
+     *     tags={"Roles"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"user_id", "role_id", "tenant_id"},
+     *             @OA\Property(property="user_id", type="string", format="uuid", example="uuid-of-user"),
+     *             @OA\Property(property="role_id", type="string", format="uuid", example="uuid-of-role"),
+     *             @OA\Property(property="tenant_id", type="string", format="uuid", example="uuid-of-tenant")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Role assigned successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Role assigned successfully.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=403,
+     *         description="Unauthorized access",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins or Tenant Admins can assign roles.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to assign role."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
     public function assignRole(Request $request)
     {
         try {
@@ -185,8 +240,8 @@ class RoleController extends Controller
             }
 
             $validator = Validator::make($request->all(), [
-                'user_id'   => 'required|uuid|exists:users,id',
-                'role_id'   => 'required|uuid|exists:roles,id',
+                'user_id' => 'required|uuid|exists:users,id',
+                'role_id' => 'required|uuid|exists:roles,id',
                 'tenant_id' => 'required|uuid|exists:tenants,id',
             ]);
 
@@ -201,10 +256,30 @@ class RoleController extends Controller
                 return ResponseHandler::forbidden("Unauthorized. Only Super Admins can access this.");
             }
 
-        }catch (\Exception $exception){
+            $alreadyAssigned = UserRoles::where([
+                'model_id' => $request->user_id,
+                'role_id' => $request->role_id,
+                'tenant_uuid' => $request->tenant_id,
+            ])->exists();
+
+            if ($alreadyAssigned) {
+                return ResponseHandler::error("User already has this role in the specified tenant.");
+            }
+
+            UserRoles::create([
+                'model_id' => $request->user_id,
+                'role_id' => $request->role_id,
+                'tenant_uuid' => $request->tenant_id,
+                'model_type' => User::class,
+            ]);
+
+            return ResponseHandler::success("Role assigned successfully.");
+
+        } catch (\Exception $exception) {
             return ResponseHandler::serverError("Failed to assign role.", [
                 'exception' => $exception->getMessage()
             ]);
         }
     }
+
 }
