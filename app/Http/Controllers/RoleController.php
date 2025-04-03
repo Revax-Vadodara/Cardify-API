@@ -240,26 +240,27 @@ class RoleController extends Controller
             }
 
             $validator = Validator::make($request->all(), [
-                'user_id' => 'required|uuid|exists:users,id',
-                'role_id' => 'required|uuid|exists:roles,id',
-                'tenant_id' => 'required|uuid|exists:tenants,id',
+                'user_id'    => 'required|uuid|exists:users,id',
+                'role_id'    => 'required|uuid|exists:roles,id',
+                'tenant_id'  => 'required|uuid|exists:tenants,id',
             ]);
 
             if ($validator->fails()) {
                 return ResponseHandler::validationError($validator->errors());
             }
 
-            $isSuperAdmin = $user->isSuperAdmin();
-            $isTenantAdmin = $user->isTenantAdmin($request->tenant_id);
+            $isSuperAdmin   = $user->isSuperAdmin();
+            $isTenantAdmin  = $user->isTenantAdmin($request->tenant_id);
 
             if (!$isSuperAdmin && !$isTenantAdmin) {
-                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can access this.");
+                return ResponseHandler::forbidden("Unauthorized. Only Super Admins or Tenant Admins can perform this action.");
             }
 
             $alreadyAssigned = UserRoles::where([
-                'model_id' => $request->user_id,
-                'role_id' => $request->role_id,
+                'model_id'    => $request->user_id,
+                'role_id'     => $request->role_id,
                 'tenant_uuid' => $request->tenant_id,
+                'model_type'  => User::class,
             ])->exists();
 
             if ($alreadyAssigned) {
@@ -267,19 +268,122 @@ class RoleController extends Controller
             }
 
             UserRoles::create([
-                'model_id' => $request->user_id,
-                'role_id' => $request->role_id,
+                'model_id'    => $request->user_id,
+                'role_id'     => $request->role_id,
                 'tenant_uuid' => $request->tenant_id,
-                'model_type' => User::class,
+                'model_type'  => User::class,
             ]);
 
             return ResponseHandler::success("Role assigned successfully.");
-
         } catch (\Exception $exception) {
             return ResponseHandler::serverError("Failed to assign role.", [
                 'exception' => $exception->getMessage()
             ]);
         }
     }
+
+    /**
+     * @OA\Post(
+     *     path="/api/roles/revoke",
+     *     summary="Revoke a role from a user within a tenant",
+     *     description="This endpoint allows Super Admins or Tenant Admins to revoke a specific role from a user in a given tenant.",
+     *     operationId="revokeRole",
+     *     tags={"Roles"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"user_id", "role_id", "tenant_id"},
+     *             @OA\Property(property="user_id", type="string", format="uuid", example="8ce7e6a7-395f-46cf-b41a-c79c3a335d1f"),
+     *             @OA\Property(property="role_id", type="string", format="uuid", example="06d61b80-5630-454f-924c-3ebf519f7937"),
+     *             @OA\Property(property="tenant_id", type="string", format="uuid", example="356bc8f7-46c2-457b-856d-e0f715d2c005")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Role revoked successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Role revoked successfully."),
+     *             @OA\Property(property="data", type="object", nullable=true)
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Unauthorized access.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins or Tenant Admins can perform this action.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to revoke role."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function revokeRole(Request $request)
+    {
+        try {
+            $authUser = $request->user();
+
+            if (!$authUser) {
+                return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'user_id'    => 'required|uuid|exists:users,id',
+                'role_id'    => 'required|uuid|exists:roles,id',
+                'tenant_id'  => 'required|uuid|exists:tenants,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            if (!$authUser->isSuperAdmin() && !$authUser->isTenantAdmin($request->tenant_id)) {
+                return ResponseHandler::forbidden("Unauthorized. Only Super Admins or Tenant Admins can perform this action.");
+            }
+
+            $assignment = UserRoles::where('model_id', $request->user_id)
+                ->where('role_id', $request->role_id)
+                ->where('tenant_uuid', $request->tenant_id)
+                ->where('model_type', User::class)
+                ->first();
+
+            if (!$assignment) {
+                return ResponseHandler::error("Role assignment not found for this user in the specified tenant.");
+            }
+
+            $assignment->delete();
+
+            return ResponseHandler::success("Role revoked successfully.");
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to revoke role.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
+
 
 }
