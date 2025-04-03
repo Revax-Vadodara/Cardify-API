@@ -10,33 +10,45 @@ class UserRoles extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $table = 'user_roles';
+    protected $table = 'model_has_roles';
     public $incrementing = false;
-    protected $primaryKey = 'id';
+    public $timestamps = true;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'user_uuid',
-        'role_uuid',
+        'model_id',
+        'role_id',
         'tenant_uuid',
+        'model_type',
     ];
 
-    protected $dates = ['deleted_at'];
+    protected $dates = [
+        'created_at',
+        'updated_at',
+        'deleted_at',
+    ];
 
-    /**
-     * Get the user associated with the role.
-     */
-    public function user()
+    protected static function booted()
     {
-        return $this->belongsTo(User::class, 'user_uuid', 'id');
+        static::creating(function ($model) {
+            if (empty($model->model_type)) {
+                $model->model_type = User::class;
+            }
+        });
     }
 
-    /**
-     * Get the tenant associated with the role.
-     */
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'model_id');
+    }
+
+    public function role()
+    {
+        return $this->belongsTo(Role::class, 'role_id');
+    }
+
     public function tenant()
     {
-        return $this->belongsTo(Tenant::class, 'tenant_uuid', 'id');
+        return $this->belongsTo(Tenant::class, 'tenant_uuid');
     }
 }

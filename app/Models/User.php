@@ -3,12 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Models\UserRoles;
 
 class User extends Authenticatable
 {
@@ -48,7 +48,6 @@ class User extends Authenticatable
         'deleted_at'        => 'datetime',
     ];
 
-    // (Optional) Explicitly define date attributes
     protected $dates = ['deleted_at'];
 
     /**
@@ -65,16 +64,6 @@ class User extends Authenticatable
     public function subscription()
     {
         return $this->belongsTo(Subscription::class);
-    }
-
-    /**
-     * Get all roles assigned to the user across multiple tenants.
-     */
-    public function roles(): BelongsToMany
-    {
-        return $this->belongsToMany(Role::class, 'user_roles', 'user_uuid', 'role_uuid')
-            ->withPivot('tenant_uuid')
-            ->withTimestamps();
     }
 
     /**
@@ -95,4 +84,24 @@ class User extends Authenticatable
             ->withPivot('deleted_at');
     }
 
+    /**
+     * Get all tenant-scoped roles (custom).
+     */
+    public function tenantRoles()
+    {
+        return $this->hasMany(UserRoles::class, 'model_id');
+    }
+
+    /**
+     * Check if user has a specific role in a given tenant.
+     */
+    public function hasRoleInTenant(string $roleName, string $tenantUuid): bool
+    {
+        return UserRoles::where('model_id', $this->id)
+            ->where('tenant_uuid', $tenantUuid)
+            ->whereHas('role', function ($q) use ($roleName) {
+                $q->where('name', $roleName);
+            })
+            ->exists();
+    }
 }
