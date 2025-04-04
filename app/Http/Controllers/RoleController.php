@@ -79,11 +79,9 @@ class RoleController extends Controller
     public function createRole(Request $request)
     {
         try {
-            $superAdminRoleId = config('roles.super_admin_role', 'super_admin');
-
             $user = $request->user();
 
-            if (!$user || !$user->roles()->where('roles.id', $superAdminRoleId)->exists()) {
+            if (!$user || !$user->isSuperAdmin()) {
                 return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
             }
 
@@ -252,11 +250,9 @@ class RoleController extends Controller
     public function getRoleById(Request $request, string $roleId)
     {
         try {
-            $superAdminRoleId = config('roles.super_admin_role', 'super_admin');
-
             $user = $request->user();
 
-            if (!$user || !$user->roles()->where('roles.id', $superAdminRoleId)->exists()) {
+            if (!$user || !$user->isSuperAdmin()) {
                 return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
             }
 
@@ -485,6 +481,209 @@ class RoleController extends Controller
             return ResponseHandler::success("Role revoked successfully.");
         } catch (\Exception $exception) {
             return ResponseHandler::serverError("Failed to revoke role.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/api/roles/delete",
+     *     summary="Soft delete a role",
+     *     description="Allows Super Admins to soft delete a role using its ID.",
+     *     operationId="softDeleteRole",
+     *     tags={"Roles"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"role_id"},
+     *             @OA\Property(property="role_id", type="string", format="uuid", example="e6a9f26e-01e3-11f0-bac0-9e24d7cb74e1")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Role removed successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Role removed successfully.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Only Super Admins can perform this action.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Only Super Admins can perform this action.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Role not found.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Role not found.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Failed to get role.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to get role."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function softDeleteRole(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'role_id' => 'required|uuid|exists:roles,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $role = Role::find($request->role_id);
+
+            if (!$role) {
+                return ResponseHandler::notFound("Role not found.");
+            } else {
+                $role->delete();
+                return ResponseHandler::success("Role deleted successfully.");
+            }
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to revoke role.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/api/roles/restore",
+     *     summary="Restore a soft deleted role",
+     *     description="Allows Super Admins to restore a soft deleted role using its ID.",
+     *     operationId="restoreRole",
+     *     tags={"Roles"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"role_id"},
+     *             @OA\Property(property="role_id", type="string", format="uuid", example="e6a9f26e-01e3-11f0-bac0-9e24d7cb74e1")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Role restored successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Role restored successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="guard_name", type="string"),
+     *                 @OA\Property(property="created_at", type="string"),
+     *                 @OA\Property(property="updated_at", type="string"),
+     *                 @OA\Property(property="deleted_at", type="string", nullable=true)
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Only Super Admins can perform this action.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Only Super Admins can perform this action.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Role is not deleted or does not exist.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="This role is not soft deleted or doesn't exist.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Failed to restore role.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to restore role."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+
+    public function restoreRole(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
+            }
+            $validator = Validator::make($request->all(), [
+                'role_id' => 'required|uuid|exists:roles,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $role = Role::withTrashed()->find($request->role_id);
+
+            if (!$role || !$role->trashed()) {
+                return ResponseHandler::error("This role is not soft deleted or doesn't exist.");
+            } else {
+                $role->restore();
+                return ResponseHandler::success("Role restored successfully.", $role);
+            }
+
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to restore role.", [
                 'exception' => $exception->getMessage()
             ]);
         }

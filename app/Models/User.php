@@ -62,8 +62,7 @@ class User extends Authenticatable
      */
     public function isSuperAdmin(): bool
     {
-        $superAdminId = config('roles.super_admin_role', 'super_admin-uuid');
-        return $this->hasRoleId($superAdminId);
+        return $this->hasRole(config('roles.super_admin_role', 'super_admin'));
     }
 
     /**
@@ -71,7 +70,7 @@ class User extends Authenticatable
      */
     public function isTenantAdmin(string $tenantId): bool
     {
-        return $this->hasRoleInTenant('tenant_admin', $tenantId);
+        return $this->hasRoleInTenant(config('roles.tenant_admin_role', 'tenant_admin'), $tenantId);
     }
 
 

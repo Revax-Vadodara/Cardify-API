@@ -64,7 +64,9 @@ Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
 Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [RoleController::class, 'createRole']);
     Route::get('/', [RoleController::class, 'getRoles']);
+    Route::get('/{roleId}', [RoleController::class, 'getRoleById']);
     Route::post('/assign', [RoleController::class, 'assignRole']);
     Route::post('/revoke', [RoleController::class, 'revokeRole']);
-    Route::get('/{roleId}', [RoleController::class, 'getRoleById']);
+    Route::post('/delete', [RoleController::class, 'softDeleteRole']);
+    Route::post('/restore', [RoleController::class, 'restoreRole']);
 });
