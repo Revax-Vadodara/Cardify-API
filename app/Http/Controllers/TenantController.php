@@ -228,12 +228,10 @@ class TenantController extends Controller
     public function getAllTenants(Request $request)
     {
         try {
-            $superAdminRoleId = config('roles.super_admin_role', 'super_admin');
-
             $user = $request->user();
 
-            if (!$user || !$user->roles()->where('roles.id', $superAdminRoleId)->exists()) {
-                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can access this.");
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can access this.");
             }
 
             $validator = Validator::make($request->all(), [
