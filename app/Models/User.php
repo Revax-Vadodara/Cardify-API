@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -43,12 +42,11 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'is_active'         => 'boolean',
-        'status'            => 'string',
-        'deleted_at'        => 'datetime',
+        'is_active' => 'boolean',
+        'status' => 'string',
+        'deleted_at' => 'datetime',
     ];
 
-    // (Optional) Explicitly define date attributes
     protected $dates = ['deleted_at'];
 
     /**
@@ -60,21 +58,36 @@ class User extends Authenticatable
     }
 
     /**
+     * Check whether user is super admin or not
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole(config('roles.super_admin_role', 'super_admin'));
+    }
+
+    /**
+     * Check whether user is Admin of the specific tenant
+     */
+    public function isTenantAdmin(string $tenantId): bool
+    {
+        return $this->hasRoleInTenant(config('roles.tenant_admin_role', 'tenant_admin'), $tenantId);
+    }
+
+
+    /**
+     * Fetch roles of users
+     */
+    public function hasRoleId(string $roleId): bool
+    {
+        return $this->roles()->where('roles.id', $roleId)->exists();
+    }
+
+    /**
      * Get the subscription this user is associated with.
      */
     public function subscription()
     {
         return $this->belongsTo(Subscription::class);
-    }
-
-    /**
-     * Get all roles assigned to the user across multiple tenants.
-     */
-    public function roles(): BelongsToMany
-    {
-        return $this->belongsToMany(Role::class, 'user_roles', 'user_uuid', 'role_uuid')
-            ->withPivot('tenant_uuid')
-            ->withTimestamps();
     }
 
     /**
@@ -95,4 +108,24 @@ class User extends Authenticatable
             ->withPivot('deleted_at');
     }
 
+    /**
+     * Get all tenant-scoped roles (custom).
+     */
+    public function tenantRoles()
+    {
+        return $this->hasMany(UserRoles::class, 'model_id');
+    }
+
+    /**
+     * Check if user has a specific role in a given tenant.
+     */
+    public function hasRoleInTenant(string $roleName, string $tenantUuid): bool
+    {
+        return UserRoles::where('model_id', $this->id)
+            ->where('tenant_uuid', $tenantUuid)
+            ->whereHas('role', function ($q) use ($roleName) {
+                $q->where('name', $roleName);
+            })
+            ->exists();
+    }
 }

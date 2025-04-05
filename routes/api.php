@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -37,7 +38,7 @@ Route::prefix('auth')->group(function () {
     Route::post('/password/reset', [AuthController::class, 'resetPassword']);
 
     // Protected Auth Routes
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/profile', [AuthController::class, 'profile']);
         Route::get('/sessions', [AuthController::class, 'getActiveSessions']);
@@ -58,3 +59,14 @@ Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/invite', [TenantController::class, 'inviteUser']); // Todo: Check with Kalp or next phase
 });
 
+
+/*Role Management*/
+Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [RoleController::class, 'createRole']);
+    Route::get('/', [RoleController::class, 'getRoles']);
+    Route::get('/{roleId}', [RoleController::class, 'getRoleById']);
+    Route::post('/assign', [RoleController::class, 'assignRole']);
+    Route::post('/revoke', [RoleController::class, 'revokeRole']);
+    Route::post('/delete', [RoleController::class, 'softDeleteRole']);
+    Route::post('/restore', [RoleController::class, 'restoreRole']);
+});
