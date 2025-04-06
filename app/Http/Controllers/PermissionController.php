@@ -126,4 +126,92 @@ class PermissionController extends Controller
             ]);
         }
     }
+
+    /**
+     * @OA\Get(
+     *     path="/api/permissions",
+     *     summary="Get all available permissions",
+     *     description="Retrieves a list of all available permissions in the system (e.g., create_card, edit_card, manage_users, etc.). Supports optional pagination.",
+     *     operationId="getPermissions",
+     *     tags={"Permissions"},
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(
+     *         name="page",
+     *         in="query",
+     *         description="Page number for pagination",
+     *         required=false,
+     *         @OA\Schema(type="integer", example=1)
+     *     ),
+     *     @OA\Parameter(
+     *         name="limit",
+     *         in="query",
+     *         description="Number of items per page",
+     *         required=false,
+     *         @OA\Schema(type="integer", example=10)
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Permissions retrieved successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Permissions retrieved successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="permissions", type="array",
+     *                     @OA\Items(
+     *                         @OA\Property(property="id", type="string", format="uuid", example="abc123"),
+     *                         @OA\Property(property="name", type="string", example="create_card"),
+     *                         @OA\Property(property="description", type="string", example="Can create business cards")
+     *                     )
+     *                 ),
+     *                 @OA\Property(property="pagination", type="object",
+     *                     @OA\Property(property="current_page", type="integer", example=1),
+     *                     @OA\Property(property="per_page", type="integer", example=10),
+     *                     @OA\Property(property="total", type="integer", example=100)
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error while retrieving permissions.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to get permissions."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function getPermissions(Request $request)
+    {
+        try {
+            $page = $request->query('page');
+            $limit = $request->query('limit');
+
+            if ($page || $limit) {
+                $limit = $limit ?: 10;
+                $permissions = Permission::select('id', 'name', 'description')->paginate($limit);
+
+                return ResponseHandler::success("Permissions retrieved successfully.", [
+                    'permissions' => $permissions->items(),
+                    'pagination' => [
+                        'current_page' => $permissions->currentPage(),
+                        'per_page' => $permissions->perPage(),
+                        'total' => $permissions->total(),
+                    ]
+                ]);
+            } else {
+                $permissions = Permission::select('id', 'name', 'description')->get();
+                return ResponseHandler::success("Permissions retrieved successfully.", $permissions);
+            }
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to get permissions.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
 }

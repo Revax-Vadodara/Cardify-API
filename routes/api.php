@@ -73,4 +73,5 @@ Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
 
 Route::prefix('permissions')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [PermissionController::class, 'createPermission']);
+    Route::get('/', [PermissionController::class, 'getPermissions']);
 });
