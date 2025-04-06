@@ -349,5 +349,206 @@ class PermissionController extends Controller
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/permissions/revoke",
+     *     summary="Revoke one or more permissions from a role",
+     *     description="Allows Super Admins to revoke one or more permissions from a specific role. Only permissions that are currently assigned to the role will be revoked.",
+     *     operationId="revokePermission",
+     *     tags={"Permissions"},
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         description="Role ID and an array of Permission IDs to be revoked.",
+     *         @OA\JsonContent(
+     *             required={"role_id", "permission_id"},
+     *             @OA\Property(
+     *                 property="role_id",
+     *                 type="string",
+     *                 format="uuid",
+     *                 example="c2d9ff1a-8851-4d3b-8a81-74cde9b8c123"
+     *             ),
+     *             @OA\Property(
+     *                 property="permission_id",
+     *                 type="array",
+     *                 @OA\Items(
+     *                     type="string",
+     *                     format="uuid",
+     *                     example="b606bbb9-bc24-4ac6-8918-5f394f719320"
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Permissions revoked successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Permissions revoked successfully.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Unauthorized. Only Super Admins can perform this action.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins can perform this action.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function revokePermission(Request $request)
+    {
+        try {
+            $user = $request->user();
+            if (!$user) {
+                return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
+            }
+
+            if (!$user->isSuperAdmin()) {
+                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can perform this action.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'role_id'       => 'required|uuid|exists:roles,id',
+                'permission_id' => 'required|array|min:1',
+                'permission_id.*' => 'required|uuid|exists:permissions,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $roleId = $request->route('roleId') ?? $request->role_id;
+
+            $role = Role::find($roleId);
+            if (!$role) {
+                return ResponseHandler::notFound("Role not found.");
+            }
+
+            $permissions = \App\Models\Permission::whereIn('id', $request->permission_id)->get();
+            if ($permissions->isEmpty()) {
+                return ResponseHandler::error("No valid permissions found.");
+            }
+
+            $revokedCount = 0;
+            foreach ($permissions as $permission) {
+                if ($role->hasPermissionTo($permission)) {
+                    $role->revokePermissionTo($permission);
+                    $revokedCount++;
+                }
+            }
+
+            if ($revokedCount === 0) {
+                return ResponseHandler::error("None of the selected permissions are assigned to this role.");
+            }
+
+            return ResponseHandler::success("Permissions revoked successfully.");
+
+        }catch (\Exception $exception){
+            return ResponseHandler::serverError("Failed to revoke permission.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/roles/permissions/{userID}",
+     *     summary="Fetch all permissions assigned to a user",
+     *     description="Retrieve all permissions assigned to a user, including those inherited from roles or assigned directly. Only Super Admins or Tenant Admins can access this endpoint.",
+     *     operationId="getUserPermissions",
+     *     tags={"Roles", "Permissions"},
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(
+     *         name="userID",
+     *         in="path",
+     *         description="UUID of the user whose permissions are being fetched",
+     *         required=true,
+     *         @OA\Schema(
+     *             type="string",
+     *             format="uuid",
+     *             example="a1234567-89ab-cdef-0123-456789abcdef"
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="User permissions retrieved successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="User permissions retrieved successfully."),
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="array",
+     *                 @OA\Items(
+     *                     type="object",
+     *                     @OA\Property(property="id", type="string", format="uuid"),
+     *                     @OA\Property(property="name", type="string"),
+     *                     @OA\Property(property="description", type="string"),
+     *                     @OA\Property(property="guard_name", type="string")
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=403,
+     *         description="Unauthorized access.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins or Tenant Admins can perform this action.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=404,
+     *         description="User not found or no permissions assigned.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="User not found or no permissions assigned.")
+     *         )
+     *     )
+     * )
+     */
+    public function getUserPermissions(Request $request, $userID)
+    {
+        try {
+            $currentUser = $request->user();
+            if (!$currentUser) {
+                return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
+            }
+            if (!$currentUser->isSuperAdmin() && !$currentUser->isTenantAdmin()) {
+                return ResponseHandler::forbidden("Unauthorized. Only Super Admins or Tenant Admins can perform this action.");
+            }
+
+            $user = \App\Models\User::find($userID);
+            if (!$user) {
+                return ResponseHandler::notFound("User not found.");
+            }
+
+
+            $permissions = $user->getAllPermissions();
+            if ($permissions->isEmpty()) {
+                return ResponseHandler::notFound("No permissions assigned to this user.");
+            }
+
+            return ResponseHandler::success("User permissions retrieved successfully.", $permissions);
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to fetch user permissions.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
 
 }
