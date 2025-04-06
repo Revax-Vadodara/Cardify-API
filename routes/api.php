@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
@@ -59,7 +60,6 @@ Route::prefix('tenants')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/invite', [TenantController::class, 'inviteUser']); // Todo: Check with Kalp or next phase
 });
 
-
 /*Role Management*/
 Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [RoleController::class, 'createRole']);
@@ -69,4 +69,8 @@ Route::prefix('roles')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/revoke', [RoleController::class, 'revokeRole']);
     Route::post('/delete', [RoleController::class, 'softDeleteRole']);
     Route::post('/restore', [RoleController::class, 'restoreRole']);
+});
+
+Route::prefix('permissions')->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [PermissionController::class, 'createPermission']);
 });

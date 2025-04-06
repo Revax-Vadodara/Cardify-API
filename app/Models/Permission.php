@@ -3,10 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Spatie\Permission\Models\Permission as SpatiePermission;
 
-class Permission extends Model
+class Permission extends SpatiePermission
 {
     use HasFactory, SoftDeletes;
 
@@ -20,19 +21,21 @@ class Permission extends Model
         'name',
         'description',
         'is_dynamic',
-        'condition_expression'
+        'condition_expression',
+        'condition_label',
+        'guard_name',
     ];
 
+    protected $hidden = ['guard_name'];
+
     protected $casts = [
+        'is_dynamic' => 'boolean',
         'deleted_at' => 'datetime',
     ];
 
     protected $dates = ['deleted_at'];
 
-    /**
-     * Get the roles that have this permission.
-     */
-    public function roles()
+    public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'role_permissions', 'permission_uuid', 'role_uuid');
     }
