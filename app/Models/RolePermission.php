@@ -10,7 +10,7 @@ class RolePermission extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $table = 'role_permissions';
+    protected $table = 'role_has_permissions';
     protected $primaryKey = 'id';
     public $incrementing = false;
     protected $keyType = 'string';
