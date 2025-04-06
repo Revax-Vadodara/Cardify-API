@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Permission;
+use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Helpers\ResponseHandler;
@@ -213,5 +214,118 @@ class PermissionController extends Controller
             ]);
         }
     }
+
+    /**
+     * @OA\Post(
+     *     path="/api/permissions/assign",
+     *     summary="Assign permissions to a role",
+     *     description="Grants one or more permissions to a specified role. Only Super Admins or Tenant Admins can perform this action.",
+     *     operationId="assignPermissionToRole",
+     *     tags={"Permissions"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"role_id", "permission_id"},
+     *             @OA\Property(property="role_id", type="string", format="uuid", example="e6a9f26e-01e3-11f0-bac0-9e24d7cb74e1"),
+     *             @OA\Property(
+     *                 property="permission_id",
+     *                 type="array",
+     *                 @OA\Items(type="string", format="uuid", example="b606bbb9-bc24-4ac6-8918-5f394f719320")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Permissions assigned successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Permissions assigned successfully.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=403,
+     *         description="Unauthorized access. Only Super Admins or Tenant Admins can assign permissions.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins or Tenant Admins can assign permissions.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error while assigning permissions.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to assign permissions."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function assignPermission(Request $request)
+    {
+        try {
+            $user = $request->user();
+            if (!$user) {
+                return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
+            }
+
+            // Check authorization: only super admin assign permissions.
+            if (!$user->isSuperAdmin()) {
+                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can perform this action.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'role_id' => 'required|uuid|exists:roles,id',
+                'permission_id' => 'required|array|min:1',
+                'permission_id.*' => 'required|uuid|exists:permissions,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $role = Role::find($request->role_id);
+            if (!$role) {
+                return ResponseHandler::notFound("Role not found.");
+            }
+
+            $permissions = \App\Models\Permission::whereIn('id', $request->permission_id)->get();
+            if ($permissions->isEmpty()) {
+                return ResponseHandler::error("No valid permissions found.");
+            }
+
+            foreach ($permissions as $permission) {
+                if ($permission->guard_name !== $role->guard_name) {
+                    $permission->guard_name = $role->guard_name;
+                    $permission->save();
+                }
+                if (!$role->hasPermissionTo($permission)) {
+                    $role->givePermissionTo($permission);
+                }
+            }
+
+            return ResponseHandler::success("Permissions assigned successfully.");
+        } catch (\Exception $exception) {
+            return ResponseHandler::serverError("Failed to assign permissions.", [
+                'exception' => $exception->getMessage()
+            ]);
+        }
+    }
+
 
 }

@@ -3,10 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Spatie\Permission\Models\Role as SpatieRole;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Role extends Model
+class Role extends SpatieRole
 {
     use HasFactory, SoftDeletes;
 
@@ -29,16 +30,17 @@ class Role extends Model
     /**
      * Get the permissions associated with the role.
      */
-    public function permissions()
+    public function permissions(): BelongsToMany
     {
-        return $this->belongsToMany(Permission::class, 'role_permissions', 'role_uuid', 'permission_uuid');
+        return $this->belongsToMany(Permission::class, 'role_has_permissions', 'role_id', 'permission_id');
     }
 
     /**
      * Get the users assigned to this role.
      */
-    public function users()
+    public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'user_roles', 'role_uuid', 'user_uuid')->withPivot('tenant_uuid');
+        return $this->belongsToMany(User::class, 'user_roles', 'role_uuid', 'user_uuid')
+            ->withPivot('tenant_uuid');
     }
 }

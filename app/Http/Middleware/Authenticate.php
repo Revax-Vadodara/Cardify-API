@@ -10,14 +10,14 @@ class Authenticate extends Middleware
     /**
      * Handle an incoming request.
      *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Closure  $next
-     * @param  string[]  ...$guards
+     * @param \Illuminate\Http\Request $request
+     * @param \Closure $next
+     * @param string[] ...$guards
      * @return mixed
      *
      * @throws \Illuminate\Auth\AuthenticationException
      */
-    public function handle(Request $request, \Closure $next, ...$guards)
+    public function handle($request, \Closure $next, ...$guards)
     {
         $this->authenticate($request, $guards);
         return $next($request);
@@ -28,7 +28,7 @@ class Authenticate extends Middleware
      *
      * Since this is an API-only application, we return null to prevent redirection.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param \Illuminate\Http\Request $request
      * @return string|null
      */
     protected function redirectTo($request)
@@ -39,8 +39,8 @@ class Authenticate extends Middleware
     /**
      * Return a JSON response when the user is not authenticated.
      *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  array  $guards
+     * @param \Illuminate\Http\Request $request
+     * @param array $guards
      * @return void
      */
     protected function unauthenticated($request, array $guards)
