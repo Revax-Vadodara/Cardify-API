@@ -220,9 +220,9 @@ class PermissionController extends Controller
     /**
      * @OA\Post(
      *     path="/api/permissions/assign",
-     *     summary="Assign permissions to a role",
-     *     description="Grants one or more permissions to a specified role. Only Super Admins or Tenant Admins can perform this action.",
-     *     operationId="assignPermissionToRole",
+     *     summary="Assign one or more permissions to a role",
+     *     description="Assign one or more permissions to a role if they are not already assigned. Only Super Admins are allowed to perform this action.",
+     *     operationId="assignPermission",
      *     tags={"Permissions"},
      *     security={{"sanctum": {}}},
      *
@@ -230,11 +230,20 @@ class PermissionController extends Controller
      *         required=true,
      *         @OA\JsonContent(
      *             required={"role_id", "permission_id"},
-     *             @OA\Property(property="role_id", type="string", format="uuid", example="e6a9f26e-01e3-11f0-bac0-9e24d7cb74e1"),
+     *             @OA\Property(
+     *                 property="role_id",
+     *                 type="string",
+     *                 format="uuid",
+     *                 example="c2d9ff1a-8851-4d3b-8a81-74cde9b8c123"
+     *             ),
      *             @OA\Property(
      *                 property="permission_id",
      *                 type="array",
-     *                 @OA\Items(type="string", format="uuid", example="b606bbb9-bc24-4ac6-8918-5f394f719320")
+     *                 @OA\Items(
+     *                     type="string",
+     *                     format="uuid",
+     *                     example="b606bbb9-bc24-4ac6-8918-5f394f719320"
+     *                 )
      *             )
      *         )
      *     ),
@@ -250,26 +259,26 @@ class PermissionController extends Controller
      *
      *     @OA\Response(
      *         response=403,
-     *         description="Unauthorized access. Only Super Admins or Tenant Admins can assign permissions.",
+     *         description="Unauthorized. Only Super Admins can perform this action.",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins or Tenant Admins can assign permissions.")
+     *             @OA\Property(property="message", type="string", example="Unauthorized. Only Super Admins can perform this action.")
      *         )
      *     ),
      *
      *     @OA\Response(
      *         response=422,
-     *         description="Validation error.",
+     *         description="Validation error",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="message", type="string", example="Validation error"),
      *             @OA\Property(property="errors", type="object")
      *         )
      *     ),
      *
      *     @OA\Response(
      *         response=500,
-     *         description="Server error while assigning permissions.",
+     *         description="Server error",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Failed to assign permissions."),
@@ -286,7 +295,6 @@ class PermissionController extends Controller
                 return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
             }
 
-            // Check authorization: only super admin assign permissions.
             if (!$user->isSuperAdmin()) {
                 return ResponseHandler::forbidden("Unauthorized. Only Super Admins can perform this action.");
             }
@@ -309,6 +317,18 @@ class PermissionController extends Controller
             $permissions = \App\Models\Permission::whereIn('id', $request->permission_id)->get();
             if ($permissions->isEmpty()) {
                 return ResponseHandler::error("No valid permissions found.");
+            }
+
+            $allAlreadyAssigned = true;
+            foreach ($permissions as $permission) {
+                if (!$role->hasPermissionTo($permission)) {
+                    $allAlreadyAssigned = false;
+                    break;
+                }
+            }
+
+            if ($allAlreadyAssigned) {
+                return ResponseHandler::success("All selected permissions are already assigned to this role.");
             }
 
             foreach ($permissions as $permission) {
