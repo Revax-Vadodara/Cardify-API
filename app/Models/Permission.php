@@ -37,6 +37,6 @@ class Permission extends SpatiePermission
 
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class, 'role_permissions', 'permission_uuid', 'role_uuid');
+        return $this->belongsToMany(Role::class, 'role_has_permissions', 'permission_id', 'role_id');
     }
 }

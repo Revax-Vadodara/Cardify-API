@@ -104,17 +104,19 @@ class PermissionController extends Controller
                 return ResponseHandler::validationError($validator->errors());
             }
 
-            $name = strtolower(trim($request->module) . ':' . trim($request->operation));
+            $name = strtolower(trim($request->module)) . ':' . strtolower(trim($request->operation));
 
             if (Permission::where('name', $name)->exists()) {
                 return ResponseHandler::error("Permission already exists.");
             }
 
+            // Always use guard_name = 'api' to match your roles
             $permission = Permission::create([
                 'id' => Str::uuid()->toString(),
                 'name' => $name,
                 'description' => $request->description,
-                'is_dynamic' => $request->is_dynamic ?? false,
+                'guard_name' => 'api',
+                'is_dynamic' => $request->boolean('is_dynamic', false),
                 'condition_expression' => $request->condition_expression,
                 'condition_label' => $request->condition_label
             ]);
