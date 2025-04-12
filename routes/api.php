@@ -87,4 +87,6 @@ Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/update', [FeatureController::class, 'updateFeature']);
     Route::post('/delete', [FeatureController::class, 'softDeleteFeature']);
     Route::post('/restore', [FeatureController::class, 'restoreFeature']);
+    Route::post('/permissions/assign', [FeatureController::class, 'assignPermissions']);
+    Route::post('/permissions/revoke', [FeatureController::class, 'revokePermissions']);
 });

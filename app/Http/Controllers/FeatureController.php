@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use App\Helpers\ResponseHandler;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use SebastianBergmann\Diff\Exception;
 
 /**
  * @OA\Tag(name="Features")
@@ -576,5 +577,179 @@ class FeatureController extends Controller
             ]);
         }
     }
+
+    /**
+     * @OA\Post(
+     *     path="/api/features/permissions/assign",
+     *     summary="Assign permissions to a feature",
+     *     description="Assigns one or more permissions to a feature using the feature_has_permissions pivot table. Only accessible by Super Admins.",
+     *     operationId="assignPermissionsToFeature",
+     *     tags={"Features", "Permissions"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"feature_id", "permission_ids"},
+     *             @OA\Property(property="feature_id", type="string", format="uuid", example="2ee21529-8b4e-496f-bcc8-8b00ce34a069"),
+     *             @OA\Property(
+     *                 property="permission_ids",
+     *                 type="array",
+     *                 @OA\Items(type="string", format="uuid", example="b606bbb9-bc24-4ac6-8918-5f394f719320")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Permissions assigned to feature successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Permissions assigned to feature successfully."),
+     *             @OA\Property(property="data", type="array", @OA\Items(
+     *                 type="array",
+     *                 @OA\Items(
+     *                     @OA\Property(property="id", type="string", format="uuid", example="b606bbb9-bc24-4ac6-8918-5f394f719320"),
+     *                     @OA\Property(property="name", type="string", example="cards:create"),
+     *                     @OA\Property(property="description", type="string", example="Permission to create business cards"),
+     *                     @OA\Property(property="condition_label", type="string", example="User must be the owner of the card"),
+     *                     @OA\Property(property="is_dynamic", type="boolean", example=true),
+     *                     @OA\Property(property="condition_expression", type="string", example="user.id == resource.owner_id"),
+     *                     @OA\Property(property="created_at", type="string", format="date-time", example="2025-04-06T02:52:49.000000Z"),
+     *                     @OA\Property(property="updated_at", type="string", format="date-time", example="2025-04-06T04:40:47.000000Z"),
+     *                     @OA\Property(property="deleted_at", type="string", format="date-time", nullable=true),
+     *                     @OA\Property(property="pivot", type="object",
+     *                         @OA\Property(property="feature_id", type="string", format="uuid"),
+     *                         @OA\Property(property="permission_id", type="string", format="uuid"),
+     *                         @OA\Property(property="created_at", type="string", format="date-time"),
+     *                         @OA\Property(property="updated_at", type="string", format="date-time")
+     *                     )
+     *                 )
+     *             ))
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized access.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Only Super Admins can assign permissions to features.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found or soft-deleted.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found or soft-deleted.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error while assigning permissions.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to assign permissions to feature."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function assignPermissions(Request $request): JsonResponse
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Only Super Admins can assign permissions to features.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'feature_id' => 'required|uuid|exists:features,id',
+                'permission_ids' => 'required|array|min:1',
+                'permission_ids.*' => 'uuid|exists:permissions,id',
+            ]);
+
+            $feature = Feature::where('id', $request->feature_id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found or soft-deleted.");
+            }
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $feature = Feature::where('id', $request->feature_id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found or soft-deleted.");
+            }
+
+            $feature->permissions()->syncWithoutDetaching($request->permission_ids);
+
+            return ResponseHandler::success("Permissions assigned to feature successfully.", [$feature->permissions]);
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to assign permissions to feature.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
+
+    public function revokePermissions(Request $request): JsonResponse
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Only Super Admins can revoke permissions from features.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'feature_id' => 'required|uuid|exists:features,id',
+                'permission_ids' => 'required|array|min:1',
+                'permission_ids.*' => 'uuid|exists:permissions,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $feature = Feature::where('id', $request->feature_id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found or soft-deleted.");
+            }
+
+            $feature->permissions()->detach($request->permission_ids);
+
+            return ResponseHandler::success("Permissions revoked from feature successfully.");
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to revoke permissions from feature.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
+
+
 
 }

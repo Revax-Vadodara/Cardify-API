@@ -31,4 +31,10 @@ class Feature extends Model
             $model->id = (string)Str::uuid();
         });
     }
+
+    public function permissions()
+    {
+        return $this->belongsToMany(Permission::class, 'feature_has_permissions', 'feature_id', 'permission_id')
+            ->withTimestamps();
+    }
 }
