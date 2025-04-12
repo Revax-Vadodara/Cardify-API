@@ -713,6 +713,76 @@ class FeatureController extends Controller
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/api/features/permissions/revoke",
+     *     summary="Revoke permissions from a feature",
+     *     description="Detaches one or more permissions from a feature. Only Super Admins can perform this action.",
+     *     operationId="revokePermissionsFromFeature",
+     *     tags={"Features", "Permissions"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"feature_id", "permission_ids"},
+     *             @OA\Property(property="feature_id", type="string", format="uuid", example="2ee21529-8b4e-496f-bcc8-8b00ce34a069"),
+     *             @OA\Property(
+     *                 property="permission_ids",
+     *                 type="array",
+     *                 @OA\Items(type="string", format="uuid", example="b606bbb9-bc24-4ac6-8918-5f394f719320")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Permissions revoked from feature successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Permissions revoked from feature successfully.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized access",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Only Super Admins can revoke permissions from features.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found or soft-deleted",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found or soft-deleted.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error while revoking permissions",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to revoke permissions from feature."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
     public function revokePermissions(Request $request): JsonResponse
     {
         try {
@@ -750,6 +820,155 @@ class FeatureController extends Controller
         }
     }
 
+
+    /**
+     * @OA\Post(
+     *     path="/api/feature/check-access",
+     *     summary="Check if the authenticated user has access to a feature and required permissions",
+     *     description="Validates subscription-based access to the feature and matches required permissions against user's effective permissions (role/user).",
+     *     operationId="checkFeatureAccess",
+     *     tags={"Features"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"feature_id", "required_permissions"},
+     *             @OA\Property(property="feature_id", type="string", format="uuid", example="uuid-of-feature"),
+     *             @OA\Property(
+     *                 property="required_permissions",
+     *                 type="array",
+     *                 @OA\Items(type="string", example="cards:create")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="User has access to feature and permissions",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="User has access to feature and permissions."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="feature_id", type="string", format="uuid"),
+     *                 @OA\Property(property="permissions", type="array", @OA\Items(type="string"))
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=403,
+     *         description="Forbidden",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Access denied. User does not have required permissions for this feature.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized - Invalid subscription access",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Access denied. Subscription does not grant access to this feature.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found.")
+     *         )
+     *     )
+     * )
+     */
+    public function checkFeatureAccess(Request $request): JsonResponse
+    {
+        try {
+            $user = $request->user();
+
+            $validator = Validator::make($request->all(), [
+                'feature_id' => 'required|uuid|exists:features,id',
+                'required_permissions' => 'required|array|min:1',
+                'required_permissions.*' => 'required|string',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $feature = Feature::where('id', $request->feature_id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found.");
+            }
+
+            // Check plan_features: if user's subscription_id grants access to this feature
+            $hasAccess = \DB::table('plan_features')
+                ->join('users', 'users.subscription_id', '=', 'plan_features.plan_id')
+                ->where('users.id', $user->id)
+                ->where('plan_features.feature_id', $request->feature_id)
+                ->exists();
+
+            if (!$hasAccess) {
+                return ResponseHandler::unauthorized("Access denied. Subscription does not grant access to this feature.");
+            }
+
+            // Fetch required permission IDs
+            $permissionIds = Permission::whereIn('name', $request->required_permissions)
+                ->pluck('id', 'name');
+
+            if ($permissionIds->isEmpty()) {
+                return ResponseHandler::error("None of the requested permissions are recognized.");
+            }
+
+            // Get all user permissions (direct + role based)
+            $directPermissions = \DB::table('model_has_permissions')
+                ->where('model_id', $user->id)
+                ->where('model_type', User::class)
+                ->pluck('permission_id');
+
+            $roleIds = \DB::table('model_has_roles')
+                ->where('model_id', $user->id)
+                ->where('model_type', User::class)
+                ->pluck('role_id');
+
+            $rolePermissions = \DB::table('role_has_permissions')
+                ->whereIn('role_id', $roleIds)
+                ->pluck('permission_id');
+
+            $userPermissionIds = $directPermissions->merge($rolePermissions)->unique();
+
+            // Check which permission IDs are assigned to this feature
+            $featurePermissionIds = \DB::table('feature_has_permissions')
+                ->where('feature_id', $feature->id)
+                ->pluck('permission_id');
+
+            // Final match
+            $allowedPermissionNames = [];
+
+            foreach ($permissionIds as $name => $id) {
+                if ($featurePermissionIds->contains($id) && $userPermissionIds->contains($id)) {
+                    $allowedPermissionNames[] = $name;
+                }
+            }
+
+            if (empty($allowedPermissionNames)) {
+                return ResponseHandler::forbidden("Access denied. User does not have required permissions for this feature.");
+            }
+
+            return ResponseHandler::success("User has access to feature and permissions.", [
+                'feature_id' => $feature->id,
+                'permissions' => $allowedPermissionNames
+            ]);
+
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to check feature access.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
 
 
 }
