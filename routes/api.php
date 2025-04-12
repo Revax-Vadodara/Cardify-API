@@ -6,6 +6,7 @@ use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FeatureController;
 
 /**
  * @OA\OpenApi(
@@ -77,4 +78,9 @@ Route::prefix('permissions')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/assign', [PermissionController::class, 'assignPermission']);
     Route::post('/revoke', [PermissionController::class, 'revokePermission']);
     Route::get('/{userId}', [PermissionController::class, 'getUserPermissions']);
+});
+
+Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [FeatureController::class, 'createFeature']);
+    Route::get('/', [FeatureController::class, 'getAllFeatures']);
 });
