@@ -85,4 +85,6 @@ Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
     Route::get('/', [FeatureController::class, 'getAllFeatures']);
     Route::get('/{id}', [FeatureController::class, 'getFeatureById']);
     Route::post('/update', [FeatureController::class, 'updateFeature']);
+    Route::post('/delete', [FeatureController::class, 'softDeleteFeature']);
+    Route::post('/restore', [FeatureController::class, 'restoreFeature']);
 });

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Feature;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use App\Helpers\ResponseHandler;
 use Illuminate\Support\Facades\Validator;
@@ -10,6 +11,7 @@ use Illuminate\Support\Str;
 
 /**
  * @OA\Tag(name="Features")
+ * description="API Endpoints for adding features for the Cardify/Webify."
  */
 class FeatureController extends Controller
 {
@@ -84,7 +86,7 @@ class FeatureController extends Controller
      *     )
      * )
      */
-    public function createFeature(Request $request)
+    public function createFeature(Request $request): JsonResponse
     {
         try {
             $authUser = $request->user();
@@ -162,7 +164,7 @@ class FeatureController extends Controller
      *     )
      * )
      */
-    public function getAllFeatures(Request $request)
+    public function getAllFeatures(Request $request): JsonResponse
     {
         try {
             $query = Feature::query()->whereNull('deleted_at');
@@ -240,7 +242,7 @@ class FeatureController extends Controller
      *     )
      * )
      */
-    public function getFeatureById(Request $request, string $id)
+    public function getFeatureById(Request $request, string $id): JsonResponse
     {
         try {
             if (!preg_match('/^[0-9a-fA-F\-]{36}$/', $id)) {
@@ -330,7 +332,7 @@ class FeatureController extends Controller
      *     )
      * )
      */
-    public function updateFeature(Request $request)
+    public function updateFeature(Request $request): JsonResponse
     {
         try {
             $user = $request->user();
@@ -373,5 +375,206 @@ class FeatureController extends Controller
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/api/features/delete",
+     *     summary="Soft-delete a feature by ID",
+     *     description="Marks a feature as deleted (soft delete). Only Super Admins can perform this action.",
+     *     operationId="softDeleteFeature",
+     *     tags={"Features"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"featureId"},
+     *             @OA\Property(property="featureId", type="string", format="uuid", example="feature-uuid-1")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Feature soft-deleted successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Feature deleted (soft-deleted) successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="deleted_at", type="string", format="date-time")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found or already deleted.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found or already deleted.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to delete feature."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function softDeleteFeature(Request $request): JsonResponse
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can delete features.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'featureId' => 'required|uuid|exists:features,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $feature = Feature::where('id', $request->featureId)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found or already deleted.");
+            }
+
+            $feature->delete();
+
+            return ResponseHandler::success("Feature deleted (soft-deleted) successfully.", [
+                'id' => $feature->id,
+                'name' => $feature->name,
+                'deleted_at' => now()->toIso8601String(),
+            ]);
+
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to delete feature.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/api/features/restore",
+     *     summary="Restore a soft-deleted feature",
+     *     description="Restores a feature that was previously soft-deleted. Only Super Admins can perform this action.",
+     *     operationId="restoreFeature",
+     *     tags={"Features"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"featureId"},
+     *             @OA\Property(property="featureId", type="string", format="uuid", example="feature-uuid-1")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Feature restored successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Feature restored successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="deleted_at", type="string", nullable=true)
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found or not soft-deleted.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found or not soft-deleted.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to restore feature."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function restoreFeature(Request $request): JsonResponse
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can restore features.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'featureId' => 'required|uuid|exists:features,id',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $feature = Feature::withTrashed()
+                ->where('id', $request->featureId)
+                ->whereNotNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found or not soft-deleted.");
+            }
+
+            $feature->restore();
+
+            return ResponseHandler::success("Feature restored successfully.", [
+                'id' => $feature->id,
+                'name' => $feature->name,
+                'deleted_at' => null
+            ]);
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to restore feature.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
 
 }
