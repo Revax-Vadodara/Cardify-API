@@ -188,4 +188,190 @@ class FeatureController extends Controller
         }
     }
 
+    /**
+     * @OA\Get(
+     *     path="/api/features/{id}",
+     *     summary="Get a specific feature by ID",
+     *     description="Retrieves details about a specific feature by UUID. Skips soft-deleted records.",
+     *     operationId="getFeatureById",
+     *     tags={"Features"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\Parameter(
+     *         name="id",
+     *         in="path",
+     *         required=true,
+     *         description="UUID of the feature",
+     *         @OA\Schema(type="string", format="uuid", example="feature-uuid-1")
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Feature details retrieved successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Feature details retrieved successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="id", type="string", format="uuid"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="summary", type="string"),
+     *                 @OA\Property(property="description", type="string"),
+     *                 @OA\Property(property="created_at", type="string", format="date-time"),
+     *                 @OA\Property(property="updated_at", type="string", format="date-time")
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found.")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to retrieve feature."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function getFeatureById(Request $request, string $id)
+    {
+        try {
+            if (!preg_match('/^[0-9a-fA-F\-]{36}$/', $id)) {
+                return ResponseHandler::validationError([
+                    'id' => ['The provided feature ID must be a valid UUID.']
+                ]);
+            }
+
+            $feature = Feature::where('id', $id)->whereNull('deleted_at')->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found.");
+            }
+
+            return ResponseHandler::success("Feature details retrieved successfully.", $feature);
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to retrieve feature.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/api/features/update",
+     *     summary="Update a feature by ID",
+     *     description="Allows updating name, summary, and description of an existing feature. Only active features are updatable.",
+     *     operationId="updateFeature",
+     *     tags={"Features"},
+     *     security={{"sanctum": {}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"id", "name"},
+     *             @OA\Property(property="id", type="string", format="uuid", example="feature-uuid-1"),
+     *             @OA\Property(property="name", type="string", example="Analytics & Insights Pro"),
+     *             @OA\Property(property="summary", type="string", example="Enhanced analytics tools"),
+     *             @OA\Property(property="description", type="string", example="Now includes predictive analytics and advanced reporting options.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Feature updated successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Feature updated successfully."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="id", type="string"),
+     *                 @OA\Property(property="name", type="string"),
+     *                 @OA\Property(property="summary", type="string"),
+     *                 @OA\Property(property="description", type="string"),
+     *                 @OA\Property(property="created_at", type="string", format="date-time"),
+     *                 @OA\Property(property="updated_at", type="string", format="date-time")
+     *             )
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=404,
+     *         description="Feature not found.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Feature not found.")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=400,
+     *         description="Bad request - validation failed or invalid update.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to update feature."),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function updateFeature(Request $request)
+    {
+        try {
+            $user = $request->user();
+
+            if (!$user || !$user->isSuperAdmin()) {
+                return ResponseHandler::unauthorized("Unauthorized. Only Super Admins can update features.");
+            }
+
+            $validator = Validator::make($request->all(), [
+                'id' => 'required|uuid|exists:features,id',
+                'name' => 'required|string|max:255|unique:features,name,' . $request->id,
+                'summary' => 'nullable|string',
+                'description' => 'nullable|string',
+            ]);
+
+            if ($validator->fails()) {
+                return ResponseHandler::validationError($validator->errors());
+            }
+
+            $feature = Feature::where('id', $request->id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if (!$feature) {
+                return ResponseHandler::notFound("Feature not found.");
+            }
+
+            $feature->update([
+                'name' => $request->name,
+                'summary' => $request->summary,
+                'description' => $request->description,
+            ]);
+
+            return ResponseHandler::success("Feature updated successfully.", $feature);
+
+        } catch (\Exception $e) {
+            return ResponseHandler::serverError("Failed to update feature.", [
+                'exception' => $e->getMessage()
+            ]);
+        }
+    }
+
+
 }

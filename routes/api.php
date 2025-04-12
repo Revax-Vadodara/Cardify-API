@@ -83,4 +83,6 @@ Route::prefix('permissions')->middleware(['auth:sanctum'])->group(function () {
 Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [FeatureController::class, 'createFeature']);
     Route::get('/', [FeatureController::class, 'getAllFeatures']);
+    Route::get('/{id}', [FeatureController::class, 'getFeatureById']);
+    Route::post('/update', [FeatureController::class, 'updateFeature']);
 });

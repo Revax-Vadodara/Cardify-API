@@ -2,12 +2,14 @@
 
 namespace App\Helpers;
 
+use Illuminate\Http\JsonResponse;
+
 class ResponseHandler
 {
     /**
      * Success response format.
      */
-    public static function success($message, $data = [], $statusCode = 200)
+    public static function success($message, $data = [], $statusCode = 200): JsonResponse
     {
         return response()->json([
             'success' => true,
@@ -19,7 +21,7 @@ class ResponseHandler
     /**
      * Error response format.
      */
-    public static function error($message, $errors = [], $statusCode = 400)
+    public static function error($message, $errors = [], $statusCode = 400): JsonResponse
     {
         return response()->json([
             'success' => false,
@@ -31,7 +33,7 @@ class ResponseHandler
     /**
      * Validation error format.
      */
-    public static function validationError($errors)
+    public static function validationError($errors): JsonResponse
     {
         return response()->json([
             'success' => false,
@@ -43,7 +45,7 @@ class ResponseHandler
     /**
      * Unauthorized access response.
      */
-    public static function unauthorized($message = "Unauthorized")
+    public static function unauthorized($message = "Unauthorized"): JsonResponse
     {
         return response()->json([
             'success' => false,
@@ -54,7 +56,7 @@ class ResponseHandler
     /**
      * Forbidden access response.
      */
-    public static function forbidden($message = "Forbidden")
+    public static function forbidden($message = "Forbidden"): JsonResponse
     {
         return response()->json([
             'success' => false,
@@ -65,7 +67,7 @@ class ResponseHandler
     /**
      * Not Found response.
      */
-    public static function notFound($message = "Resource not found")
+    public static function notFound($message = "Resource not found"): JsonResponse
     {
         return response()->json([
             'success' => false,
@@ -76,7 +78,7 @@ class ResponseHandler
     /**
      * Server error response.
      */
-    public static function serverError($message = "Something went wrong", $errors = [])
+    public static function serverError($message = "Something went wrong", $errors = []): JsonResponse
     {
         return response()->json([
             'success' => false,
