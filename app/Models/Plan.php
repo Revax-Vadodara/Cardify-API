@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  *     @OA\Property(property="name", type="string", example="Premium Plan"),
  *     @OA\Property(property="price", type="number", format="decimal", example=49.99),
  *     @OA\Property(property="duration_days", type="integer", example=30, description="Subscription duration in days"),
- *     @OA\Property(property="features", type="string", example="Unlimited Access, API Integration"),
+ *     @OA\Property(property="features", type="object", description="Feature metadata stored as JSON"),
  *     @OA\Property(property="api_access", type="boolean", example=true, description="Indicates if API access is allowed"),
  *     @OA\Property(property="api_rate_limit", type="integer", nullable=true, example=1000, description="API call rate limit per day"),
  *     @OA\Property(property="created_at", type="string", format="date-time", example="2025-03-14T12:00:00Z"),
@@ -44,17 +44,35 @@ class Plan extends Model
 
     protected $casts = [
         'price' => 'decimal:2',
-        'duration_days' => 'integer',
+        'features' => 'array', // Treats DB JSON as associative array
         'api_access' => 'boolean',
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
-        'deleted_at' => 'datetime'
+        'api_rate_limit' => 'integer',
+        'created_at' => 'datetime:c',
+        'updated_at' => 'datetime:c',
+        'deleted_at' => 'datetime:c',
     ];
 
     protected $dates = ['deleted_at'];
 
     /**
-     * Get all subscriptions that belong to this plan.
+     * Many-to-Many relationship: Plan has many Features.
+     */
+    public function features()
+    {
+        return $this->belongsToMany(Feature::class, 'plan_features', 'plan_id', 'feature_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Direct relationship to pivot records for detailed access.
+     */
+    public function planFeatures()
+    {
+        return $this->hasMany(PlanFeature::class, 'plan_id', 'id');
+    }
+
+    /**
+     * One-to-Many: Plan has many subscriptions.
      */
     public function subscriptions()
     {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
@@ -90,4 +91,9 @@ Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/permissions/assign', [FeatureController::class, 'assignPermissions']);
     Route::post('/permissions/revoke', [FeatureController::class, 'revokePermissions']);
     Route::post('/check-access', [FeatureController::class, 'checkFeatureAccess']);
+});
+
+Route::prefix("/plans")->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [PlanController::class, 'createPlan']);
+    Route::get('/', [PlanController::class, 'getAllPlans']);
 });

@@ -820,7 +820,6 @@ class FeatureController extends Controller
         }
     }
 
-
     /**
      * @OA\Post(
      *     path="/api/feature/check-access",
