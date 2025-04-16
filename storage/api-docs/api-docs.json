@@ -3485,7 +3485,7 @@
                 "tags": [
                     "Plans"
                 ],
-                "summary": "Create a new subscription plan",
+                "summary": "Create a new subscription plan with feature-level access control",
                 "operationId": "createPlan",
                 "requestBody": {
                     "required": true,
@@ -3502,12 +3502,12 @@
                                 "properties": {
                                     "name": {
                                         "type": "string",
-                                        "example": "Premium"
+                                        "example": "Premium Plus"
                                     },
                                     "price": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": 99.99
+                                        "example": 109.99
                                     },
                                     "duration_days": {
                                         "type": "integer",
@@ -3516,9 +3516,28 @@
                                     "features": {
                                         "type": "array",
                                         "items": {
-                                            "type": "string",
-                                            "format": "uuid",
-                                            "example": "uuid-of-feature"
+                                            "required": [
+                                                "id"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "example": "2ee21529-8b4e-496f-bcc8-8b00ce34a069"
+                                                },
+                                                "limit": {
+                                                    "type": "integer",
+                                                    "example": 100,
+                                                    "nullable": true
+                                                },
+                                                "access": {
+                                                    "description": "Access level: viewer, editor, export, full, admin",
+                                                    "type": "string",
+                                                    "example": "full",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "api_access": {
@@ -3527,7 +3546,7 @@
                                     },
                                     "api_rate_limit": {
                                         "type": "integer",
-                                        "example": 1000,
+                                        "example": 1500,
                                         "nullable": true
                                     }
                                 },
@@ -3538,7 +3557,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Plan created successfully.",
+                        "description": "Plan created successfully",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3569,8 +3588,21 @@
                                                 "features": {
                                                     "type": "array",
                                                     "items": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "limit": {
+                                                                "type": "integer",
+                                                                "nullable": true
+                                                            },
+                                                            "access": {
+                                                                "type": "string",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "type": "object"
                                                     }
                                                 },
                                                 "api_access": {
@@ -3597,7 +3629,7 @@
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Validation failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3620,7 +3652,7 @@
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Unauthorized - not a Super Admin",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3632,26 +3664,6 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Unauthorized. Only Super Admins can create plans."
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Plan name already exists.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean",
-                                            "example": false
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Plan name already exists."
                                         }
                                     },
                                     "type": "object"
@@ -3695,12 +3707,13 @@
                 "tags": [
                     "Plans"
                 ],
-                "summary": "Get all active plans with optional filters",
+                "summary": "Retrieve all active subscription plans with filters",
                 "operationId": "getAllPlans",
                 "parameters": [
                     {
                         "name": "name",
                         "in": "query",
+                        "description": "Filter by plan name",
                         "required": false,
                         "schema": {
                             "type": "string"
@@ -3709,22 +3722,27 @@
                     {
                         "name": "min_price",
                         "in": "query",
+                        "description": "Minimum price filter",
                         "required": false,
                         "schema": {
-                            "type": "number"
+                            "type": "number",
+                            "format": "float"
                         }
                     },
                     {
                         "name": "max_price",
                         "in": "query",
+                        "description": "Maximum price filter",
                         "required": false,
                         "schema": {
-                            "type": "number"
+                            "type": "number",
+                            "format": "float"
                         }
                     },
                     {
                         "name": "api_access",
                         "in": "query",
+                        "description": "Filter by API access availability",
                         "required": false,
                         "schema": {
                             "type": "boolean"
@@ -3735,7 +3753,8 @@
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "integer",
+                            "example": 1
                         }
                     },
                     {
@@ -3743,7 +3762,8 @@
                         "in": "query",
                         "required": false,
                         "schema": {
-                            "type": "integer"
+                            "type": "integer",
+                            "example": 20
                         }
                     }
                 ],
@@ -3763,10 +3783,103 @@
                                             "example": "Plans retrieved successfully."
                                         },
                                         "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Plan"
-                                            }
+                                            "properties": {
+                                                "current_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string",
+                                                                "format": "uuid",
+                                                                "example": "uuid-of-plan"
+                                                            },
+                                                            "name": {
+                                                                "type": "string",
+                                                                "example": "Premium Plan"
+                                                            },
+                                                            "price": {
+                                                                "type": "number",
+                                                                "example": 99.99
+                                                            },
+                                                            "duration_days": {
+                                                                "type": "integer",
+                                                                "example": 30
+                                                            },
+                                                            "api_access": {
+                                                                "type": "boolean",
+                                                                "example": true
+                                                            },
+                                                            "api_rate_limit": {
+                                                                "type": "integer",
+                                                                "example": 1000
+                                                            },
+                                                            "created_at": {
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "example": "2025-04-01T10:00:00Z"
+                                                            },
+                                                            "updated_at": {
+                                                                "type": "string",
+                                                                "format": "date-time",
+                                                                "example": "2025-04-01T10:00:00Z"
+                                                            },
+                                                            "features": {
+                                                                "type": "array",
+                                                                "items": {
+                                                                    "properties": {
+                                                                        "id": {
+                                                                            "type": "string",
+                                                                            "format": "uuid",
+                                                                            "example": "uuid-of-feature"
+                                                                        },
+                                                                        "name": {
+                                                                            "type": "string",
+                                                                            "example": "Analytics"
+                                                                        },
+                                                                        "summary": {
+                                                                            "type": "string",
+                                                                            "example": "Access to user analytics."
+                                                                        },
+                                                                        "description": {
+                                                                            "type": "string",
+                                                                            "example": "Allows full access to card engagement metrics."
+                                                                        },
+                                                                        "limit": {
+                                                                            "type": "integer",
+                                                                            "example": 100,
+                                                                            "nullable": true
+                                                                        },
+                                                                        "access": {
+                                                                            "type": "string",
+                                                                            "example": "full",
+                                                                            "nullable": true
+                                                                        }
+                                                                    },
+                                                                    "type": "object"
+                                                                }
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "total": {
+                                                    "type": "integer",
+                                                    "example": 3
+                                                },
+                                                "last_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "example": 20
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"
@@ -3787,6 +3900,626 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Failed to retrieve plans."
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/plans/{id}": {
+            "get": {
+                "tags": [
+                    "Plans"
+                ],
+                "summary": "Get details of a specific plan",
+                "operationId": "getPlanById",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID of the plan",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Plan details retrieved successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan details retrieved successfully."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "price": {
+                                                    "type": "number"
+                                                },
+                                                "duration_days": {
+                                                    "type": "integer"
+                                                },
+                                                "features": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            },
+                                                            "summary": {
+                                                                "type": "string"
+                                                            },
+                                                            "description": {
+                                                                "type": "string"
+                                                            },
+                                                            "created_at": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            },
+                                                            "updated_at": {
+                                                                "type": "string",
+                                                                "format": "date-time"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "api_access": {
+                                                    "type": "boolean"
+                                                },
+                                                "api_rate_limit": {
+                                                    "type": "integer"
+                                                },
+                                                "created_at": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                },
+                                                "updated_at": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Plan not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "error"
+                                        },
+                                        "error": {
+                                            "type": "string",
+                                            "example": "Plan not found."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "error"
+                                        },
+                                        "error": {
+                                            "type": "string",
+                                            "example": "Failed to retrieve plan details."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/plans/update": {
+            "post": {
+                "tags": [
+                    "Plans"
+                ],
+                "summary": "Update an existing subscription plan",
+                "description": "Allows super admins to update a plan and its associated feature configurations.",
+                "operationId": "updatePlan",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "id",
+                                    "name",
+                                    "price",
+                                    "duration_days",
+                                    "features",
+                                    "api_access"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "acff3f91-d78c-4ffc-b6b4-fe4938028ce3"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Premium Plus"
+                                    },
+                                    "price": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 109.99
+                                    },
+                                    "duration_days": {
+                                        "type": "integer",
+                                        "example": 30
+                                    },
+                                    "features": {
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "id"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "example": "2ee21529-8b4e-496f-bcc8-8b00ce34a069"
+                                                },
+                                                "limit": {
+                                                    "type": "integer",
+                                                    "example": 100,
+                                                    "nullable": true
+                                                },
+                                                "access": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "viewer",
+                                                        "editor",
+                                                        "export",
+                                                        "full",
+                                                        "admin"
+                                                    ],
+                                                    "example": "full",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "api_access": {
+                                        "type": "boolean",
+                                        "example": true
+                                    },
+                                    "api_rate_limit": {
+                                        "type": "integer",
+                                        "example": 1000
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Plan updated successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan updated successfully."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "price": {
+                                                    "type": "number"
+                                                },
+                                                "duration_days": {
+                                                    "type": "integer"
+                                                },
+                                                "features": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "api_access": {
+                                                    "type": "boolean"
+                                                },
+                                                "api_rate_limit": {
+                                                    "type": "integer"
+                                                },
+                                                "updated_at": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Validation Error"
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized access",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Unauthorized."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Plan not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan not found."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to update plan."
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/plans/delete": {
+            "post": {
+                "tags": [
+                    "Plans"
+                ],
+                "summary": "Soft-delete a subscription plan",
+                "operationId": "deletePlan",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "id"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "uuid-of-the-plan"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Plan soft-deleted successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan soft-deleted successfully."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Plan not found or already deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan not found or already deleted."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Plan has active subscriptions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan has active subscriptions. Cannot delete."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to delete plan."
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/plans/restore": {
+            "post": {
+                "tags": [
+                    "Plans"
+                ],
+                "summary": "Restore a soft-deleted subscription plan",
+                "operationId": "restorePlan",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "id"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "uuid-of-deleted-plan"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Plan restored successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan restored successfully."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "deleted_at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "example": null,
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Plan not found or not deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Plan not found or not deleted."
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to restore plan."
                                         },
                                         "errors": {
                                             "type": "object"

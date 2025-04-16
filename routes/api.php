@@ -96,4 +96,8 @@ Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
 Route::prefix("/plans")->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [PlanController::class, 'createPlan']);
     Route::get('/', [PlanController::class, 'getAllPlans']);
+    Route::get('/{id}', [PlanController::class, 'getPlanById']);
+    Route::post('/update', [PlanController::class, 'updatePlan']);
+    Route::post('/delete', [PlanController::class, 'deletePlan']);
+    Route::post('/restore', [PlanController::class, 'restorePlan']);
 });

@@ -11,9 +11,13 @@ class PlanFeature extends Model
     protected $fillable = [
         'plan_id',
         'feature_id',
+        'limit',
+        'access',
     ];
 
     protected $casts = [
+        'limit' => 'integer',
+        'access' => 'string',
         'created_at' => 'datetime:c',
         'updated_at' => 'datetime:c',
     ];
