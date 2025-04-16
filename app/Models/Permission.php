@@ -39,4 +39,11 @@ class Permission extends SpatiePermission
     {
         return $this->belongsToMany(Role::class, 'role_has_permissions', 'permission_id', 'role_id');
     }
+
+    public function features()
+    {
+        return $this->belongsToMany(Feature::class, 'feature_has_permissions', 'permission_id', 'feature_id')
+            ->withTimestamps();
+    }
+
 }

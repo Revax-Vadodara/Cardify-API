@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Permission;
 use App\Models\Role;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Helpers\ResponseHandler;
@@ -82,7 +83,7 @@ class PermissionController extends Controller
      *     )
      * )
      */
-    public function createPermission(Request $request)
+    public function createPermission(Request $request): JsonResponse
     {
         try {
             $user = $request->user();
@@ -188,7 +189,7 @@ class PermissionController extends Controller
      *     )
      * )
      */
-    public function getPermissions(Request $request)
+    public function getPermissions(Request $request): JsonResponse
     {
         try {
             $page = $request->query('page');
@@ -287,7 +288,7 @@ class PermissionController extends Controller
      *     )
      * )
      */
-    public function assignPermission(Request $request)
+    public function assignPermission(Request $request): JsonResponse
     {
         try {
             $user = $request->user();

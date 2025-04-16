@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FeatureController;
 
 /**
  * @OA\OpenApi(
@@ -77,4 +79,25 @@ Route::prefix('permissions')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/assign', [PermissionController::class, 'assignPermission']);
     Route::post('/revoke', [PermissionController::class, 'revokePermission']);
     Route::get('/{userId}', [PermissionController::class, 'getUserPermissions']);
+});
+
+Route::prefix('/feature')->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [FeatureController::class, 'createFeature']);
+    Route::get('/', [FeatureController::class, 'getAllFeatures']);
+    Route::get('/{id}', [FeatureController::class, 'getFeatureById']);
+    Route::post('/update', [FeatureController::class, 'updateFeature']);
+    Route::post('/delete', [FeatureController::class, 'softDeleteFeature']);
+    Route::post('/restore', [FeatureController::class, 'restoreFeature']);
+    Route::post('/permissions/assign', [FeatureController::class, 'assignPermissions']);
+    Route::post('/permissions/revoke', [FeatureController::class, 'revokePermissions']);
+    Route::post('/check-access', [FeatureController::class, 'checkFeatureAccess']);
+});
+
+Route::prefix("/plans")->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [PlanController::class, 'createPlan']);
+    Route::get('/', [PlanController::class, 'getAllPlans']);
+    Route::get('/{id}', [PlanController::class, 'getPlanById']);
+    Route::post('/update', [PlanController::class, 'updatePlan']);
+    Route::post('/delete', [PlanController::class, 'deletePlan']);
+    Route::post('/restore', [PlanController::class, 'restorePlan']);
 });

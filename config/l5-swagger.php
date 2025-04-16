@@ -145,7 +145,7 @@ return [
             ],
 
             /**
-             * pattern: string       $pattern File pattern(s) to scan (default: *.php) .
+             * pattern: string       $pattern File pattern(s) to scan (default: *FeatureController.php) .
              *
              * @see \OpenApi\scan
              */
