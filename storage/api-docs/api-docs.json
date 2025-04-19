@@ -15,7 +15,8 @@
                     "Authentication"
                 ],
                 "summary": "Register a new user",
-                "operationId": "d764dd091cc4494ae0baf360b03319f3",
+                "description": "Registers a new user and sends an OTP to their email for verification. Automatically associates the user with a tenant and stores optional geolocation data if provided.",
+                "operationId": "registerUser",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -29,12 +30,12 @@
                                 "properties": {
                                     "name": {
                                         "type": "string",
-                                        "example": "John Doe"
+                                        "example": "Alok Rathava"
                                     },
                                     "email": {
                                         "type": "string",
                                         "format": "email",
-                                        "example": "johndoe@example.com"
+                                        "example": "rathava1998@yopmail.com"
                                     },
                                     "password": {
                                         "type": "string",
@@ -48,24 +49,28 @@
                                     "latitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": "37.7749"
+                                        "example": 22.3039
                                     },
                                     "longitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": "-122.4194"
+                                        "example": 73.1926
                                     },
                                     "city": {
                                         "type": "string",
-                                        "example": "San Francisco"
+                                        "example": "Vadodara"
                                     },
                                     "state": {
                                         "type": "string",
-                                        "example": "California"
+                                        "example": "Gujarat"
                                     },
                                     "country": {
                                         "type": "string",
-                                        "example": "USA"
+                                        "example": "India"
+                                    },
+                                    "location_accuracy": {
+                                        "type": "string",
+                                        "example": "high"
                                     }
                                 },
                                 "type": "object"
@@ -75,13 +80,86 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "User registered successfully."
+                        "description": "User registered successfully.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "User registered successfully. Please verify your email."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "user_id": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "example": "b7202ca6-a511-4cbb-a73b-2e9087f4f6de"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     },
-                    "400": {
-                        "description": "Validation errors."
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Validation Error"
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     },
                     "500": {
-                        "description": "Server error."
+                        "description": "Server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Register error"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "exception": {
+                                                    "type": "string",
+                                                    "example": "SQLSTATE[42S22]: Column not found..."
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     }
                 }
             }

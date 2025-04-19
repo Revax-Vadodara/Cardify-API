@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
@@ -34,89 +35,145 @@ class AuthController extends Controller
      * @OA\Post(
      *     path="/api/auth/register",
      *     summary="Register a new user",
+     *     description="Registers a new user and sends an OTP to their email for verification. Automatically associates the user with a tenant and stores optional geolocation data if provided.",
+     *     operationId="registerUser",
      *     tags={"Authentication"},
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
-     *             required={"name","email","password"},
-     *             @OA\Property(property="name", type="string", example="John Doe"),
-     *             @OA\Property(property="email", type="string", format="email", example="johndoe@example.com"),
+     *             required={"name", "email", "password"},
+     *             @OA\Property(property="name", type="string", example="Alok Rathava"),
+     *             @OA\Property(property="email", type="string", format="email", example="rathava1998@yopmail.com"),
      *             @OA\Property(property="password", type="string", format="password", example="securePassword123"),
      *             @OA\Property(property="phone_number", type="string", example="9876543210"),
-     *             @OA\Property(property="latitude", type="number", format="float", example="37.7749"),
-     *             @OA\Property(property="longitude", type="number", format="float", example="-122.4194"),
-     *             @OA\Property(property="city", type="string", example="San Francisco"),
-     *             @OA\Property(property="state", type="string", example="California"),
-     *             @OA\Property(property="country", type="string", example="USA"),
+     *             @OA\Property(property="latitude", type="number", format="float", example=22.3039),
+     *             @OA\Property(property="longitude", type="number", format="float", example=73.1926),
+     *             @OA\Property(property="city", type="string", example="Vadodara"),
+     *             @OA\Property(property="state", type="string", example="Gujarat"),
+     *             @OA\Property(property="country", type="string", example="India"),
+     *             @OA\Property(property="location_accuracy", type="string", example="12.5")
      *         )
      *     ),
-     *     @OA\Response(response=201, description="User registered successfully."),
-     *     @OA\Response(response=400, description="Validation errors."),
-     *     @OA\Response(response=500, description="Server error.")
+     *     @OA\Response(
+     *         response=201,
+     *         description="User registered successfully.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="User registered successfully. Please verify your email."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="user_id", type="string", format="uuid", example="b7202ca6-a511-4cbb-a73b-2e9087f4f6de")
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Register error"),
+     *             @OA\Property(property="errors", type="object",
+     *                 @OA\Property(property="exception", type="string", example="SQLSTATE[42S22]: Column not found...")
+     *             )
+     *         )
+     *     )
      * )
      */
     public function register(Request $request)
     {
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users',
+            'password' => 'required|string|min:8',
+            'phone_number' => 'nullable|string|max:20',
+            'latitude' => 'nullable|numeric',
+            'longitude' => 'nullable|numeric',
+            'city' => 'nullable|string|max:100',
+            'state' => 'nullable|string|max:100',
+            'country' => 'nullable|string|max:100',
+            'location_accuracy' => 'nullable|string|max:100',
+        ]);
+
+        if ($validator->fails()) {
+            return ResponseHandler::validationError($validator->errors());
+        }
+
         try {
-            // Validate request
-            $validator = Validator::make($request->all(), [
-                'name' => 'required|string|max:255',
-                'email' => 'required|string|email|max:255|unique:users',
-                'password' => 'required|string|min:8',
-                'phone_number' => 'nullable|string|max:20',
-                'latitude' => 'nullable|numeric',
-                'longitude' => 'nullable|numeric',
-                'city' => 'nullable|string|max:100',
-                'state' => 'nullable|string|max:100',
-                'country' => 'nullable|string|max:100'
-            ]);
-
-            if ($validator->fails()) {
-                return ResponseHandler::validationError($validator->errors());
-            }
-
-            // Generate OTP
             $otp = rand(100000, 999999);
-            $tenantId = $request->tenant_id ?? Str::uuid();
+            $userId = Str::uuid();
+            $geoId = Str::uuid();
+            $otpExpiresAt = Carbon::now()->addMinutes(10);
+            $email = $request->email;
+            $ipAddressId = null;
 
-            // Create User
-            $user = User::create([
-                'id' => Str::uuid(),
-                'tenant_id' => $tenantId,
-                'subscription_id' => null,
-                'role_id' => null,
-                'name' => $request->name,
-                'email' => $request->email,
-                'username' => Str::slug($request->name),
-                'phone_number' => $request->phone_number,
-                'email_verified_at' => null,
-                'password' => Hash::make($request->password),
-                'is_active' => false,
-                'status' => 'pending',
-                'otp' => $otp,
-                'otp_expires_at' => Carbon::now()->addMinutes(10)
-            ]);
+            DB::transaction(function () use (
+                $request, $otp, $userId, $geoId, $otpExpiresAt, &$ipAddressId
+            ) {
+                User::create([
+                    'id' => $userId,
+                    'subscription_id' => null,
+                    'role_id' => null,
+                    'name' => $request->name,
+                    'email' => $request->email,
+                    'username' => Str::slug($request->name) . '-' . Str::random(4),
+                    'phone_number' => $request->phone_number,
+                    'email_verified_at' => null,
+                    'password' => Hash::make($request->password),
+                    'is_active' => false,
+                    'status' => 'pending',
+                    'otp' => $otp,
+                    'otp_expires_at' => $otpExpiresAt,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-            Mail::to($user->email)->send(new OtpMail($otp));
+                if ($request->latitude || $request->longitude || $request->ip()) {
+                    $ipAddressId = (string)Str::uuid();
 
-            UserGeolocation::create([
-                'id' => Str::uuid(),
-                'user_id' => $user->id,
-                'event_type' => 'signup',
-                'latitude' => $request->latitude,
-                'longitude' => $request->longitude,
-                'city' => $request->city,
-                'state' => $request->state,
-                'country' => $request->country,
-                'location_accuracy' => $request->location_accuracy
-            ]);
+                    DB::table('ip_addresses')->insert([
+                        'id' => $ipAddressId,
+                        'ip_address' => $request->ip(),
+                        'latitude' => $request->latitude,
+                        'longitude' => $request->longitude,
+                        'city' => $request->city,
+                        'state' => $request->state,
+                        'country' => $request->country,
+                        'location_accuracy' => $request->location_accuracy,
+                        'created_at' => now(),
+                        'updated_at' => now()
+                    ]);
+                }
+
+                if ($ipAddressId) {
+                    UserGeolocation::create([
+                        'id' => $geoId,
+                        'user_id' => $userId,
+                        'ip_address_id' => $ipAddressId,
+                        'event_type' => 'signup',
+                        'created_at' => now(),
+                        'updated_at' => now()
+                    ]);
+                }
+            });
+
+            Mail::to($email)->queue(new OtpMail($otp));
 
             return ResponseHandler::success('User registered successfully. Please verify your email.', [
-                'user_id' => $user->id
+                'user_id' => $userId
             ], 201);
 
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Register error', $exception->getMessage());
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError('Register error', [
+                'exception' => $e->getMessage()
+            ]);
         }
     }
 
@@ -330,36 +387,48 @@ class AuthController extends Controller
                 return ResponseHandler::validationError($validator->errors());
             }
 
-            $user = User::where('email', $request->email)->first();
+            return DB::transaction(function () use ($request) {
+                /** @var User|null $user */
+                $user = User::where('email', $request->email)
+                    ->select('id', 'email', 'password', 'email_verified_at', 'status')
+                    ->first();
 
-            if (!$user || !Hash::check($request->password, $user->password)) {
-                return ResponseHandler::error('Invalid email or password.', [], 401);
-            }
+                if (!$user || !Hash::check($request->password, $user->password)) {
+                    return ResponseHandler::error('Invalid email or password.', [], 401);
+                }
 
-            if (!$user->email_verified_at) {
-                return ResponseHandler::error('Please verify your email before logging in.', [], 403);
-            }
+                if (is_null($user->email_verified_at)) {
+                    return ResponseHandler::error('Please verify your email before logging in.', [], 403);
+                }
 
-            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
-                return ResponseHandler::error('Your account is ' . $user->status . '. Contact support.', [], 403);
-            }
+                if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
+                    return ResponseHandler::error('Your account is ' . $user->status . '. Contact support.', [], 403);
+                }
 
-            $token = $user->createToken('CardifyAPI')->plainTextToken;
+                $user->tokens()->where('name', 'CardifyAPI')->delete();
 
-            $user->tokens()->latest()->first()->update([
-                'expires_at' => now()->addDays(1)
+                $token = $user->createToken('CardifyAPI')->plainTextToken;
+
+                $latestToken = $user->tokens()->latest()->first();
+                $expiry = now()->addDays(1);
+
+                if ($latestToken) {
+                    $latestToken->update(['expires_at' => $expiry]);
+                }
+
+                return ResponseHandler::success('Login successful.', [
+                    'token' => $token,
+                    'expires_at' => now()->addDays(1),
+                ]);
+            });
+
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError('Login error', [
+                'exception' => $e->getMessage()
             ]);
-
-            return ResponseHandler::success('Login successful.', [
-                'token' => 'Bearer ' . $token,
-                'expires_at' => now()->addDays(1),
-                /*'user' => $user*/ // USE PROFILE API
-            ]);
-
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Login error', $exception->getMessage());
         }
     }
+
 
     /**
      * @OA\Post(
