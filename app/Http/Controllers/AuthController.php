@@ -218,7 +218,7 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => 'required|email',
-            'otp'   => 'required|integer',
+            'otp' => 'required|integer',
         ]);
 
         try {
@@ -227,7 +227,7 @@ class AuthController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                if (! $user || (int)$user->otp !== (int)$data['otp']) {
+                if (!$user || (int)$user->otp !== (int)$data['otp']) {
                     throw new \InvalidArgumentException('Invalid OTP or Email', 400);
                 }
 
@@ -243,10 +243,10 @@ class AuthController extends Controller
 
                 $user->update([
                     'email_verified_at' => now(),
-                    'is_active'         => true,
-                    'status'            => 'active',
-                    'otp'               => null,
-                    'otp_expires_at'    => null,
+                    'is_active' => true,
+                    'status' => 'active',
+                    'otp' => null,
+                    'otp_expires_at' => null,
                 ]);
 
                 return $user;
@@ -315,7 +315,7 @@ class AuthController extends Controller
      *     )
      * )
      */
-    public function resendOtp(Request $request)
+    /*public function resendOtp(Request $request)
     {
         try {
 
@@ -350,6 +350,80 @@ class AuthController extends Controller
 
         } catch (\Exception $exception) {
             return ResponseHandler::serverError('Failed to resend OTP.', $exception->getMessage());
+        }
+    }*/
+
+    public function resendOtp(Request $request)
+    {
+        // 1) Validate
+        $data = $request->validate([
+            'email' => 'required|email|exists:users,email',
+        ]);
+
+        try {
+            // 2) Transaction + lock to avoid races
+            $result = DB::transaction(function () use ($data) {
+                $user = User::where('email', $data['email'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Already verified?
+                if ($user->email_verified_at) {
+                    throw new \InvalidArgumentException('Email is already verified.', 400);
+                }
+
+                // Rate‑limit: must wait at least 2 minutes since last OTP
+                if ($user->otp_expires_at) {
+                    $expires      = Carbon::parse($user->otp_expires_at);
+                    $nextAllowed  = $expires->copy()->subMinutes(8);
+                    if (now()->lt($nextAllowed)) {
+                        // how many seconds until they can request again
+                        $secondsRemaining = now()->diffInSeconds($nextAllowed);
+                        $minutes = floor($secondsRemaining / 60);
+                        $seconds = $secondsRemaining % 60;
+
+                        $timeStr = trim(
+                            ($minutes  ? $minutes  . ' minute' . ($minutes  > 1 ? 's' : '') : '') .
+                            ($minutes && $seconds ? ' and ' : '') .
+                            ($seconds  ? $seconds  . ' second' . ($seconds  > 1 ? 's' : '') : '')
+                        );
+
+                        throw new \InvalidArgumentException(
+                            "Please wait {$timeStr} before requesting a new OTP.",
+                            429
+                        );
+                    }
+                }
+
+                // Generate + save new OTP
+                $newOtp = rand(100_000, 999_999);
+                $user->update([
+                    'otp' => $newOtp,
+                    'otp_expires_at' => now()->addMinutes(10),
+                ]);
+
+                return ['user' => $user, 'otp' => $newOtp];
+            });
+
+            // 3) Send OTP after commit
+            Mail::to($result['user']->email)
+                ->queue(new OtpMail($result['otp']));
+
+            // 4) Success
+            return ResponseHandler::success(
+                'A new OTP has been sent to your email.',
+                [],
+                200
+            );
+
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHandler::error($e->getMessage(), [], $e->getCode());
+
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError(
+                'Failed to resend OTP.',
+                ['exception' => $e->getMessage()]
+            );
         }
     }
 
