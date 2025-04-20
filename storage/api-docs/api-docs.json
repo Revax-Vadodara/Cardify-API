@@ -216,14 +216,14 @@
                 }
             }
         },
-        "/auth/resend-otp": {
+        "/api/auth/resend-otp": {
             "post": {
                 "tags": [
                     "Authentication"
                 ],
-                "summary": "Resend OTP for Email Verification",
-                "description": "This endpoint allows users to request a new OTP for email verification.",
-                "operationId": "b65989f4c5d90ba56395d6e908e30a5b",
+                "summary": "Resend OTP for email verification",
+                "description": "Allows a user to request a new OTP for email verification, unless recently requested or already verified.",
+                "operationId": "resendOtp",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -236,7 +236,7 @@
                                     "email": {
                                         "type": "string",
                                         "format": "email",
-                                        "example": "johndoe@example.com"
+                                        "example": "alok@yopmail.com"
                                     }
                                 },
                                 "type": "object"
@@ -246,7 +246,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "A new OTP has been sent to your email.",
+                        "description": "OTP resent successfully",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -258,6 +258,10 @@
                                         "message": {
                                             "type": "string",
                                             "example": "A new OTP has been sent to your email."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "example": []
                                         }
                                     },
                                     "type": "object"
@@ -266,7 +270,7 @@
                         }
                     },
                     "400": {
-                        "description": "Email is already verified or invalid request.",
+                        "description": "Email already verified",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -278,6 +282,10 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Email is already verified."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "example": []
                                         }
                                     },
                                     "type": "object"
@@ -286,7 +294,7 @@
                         }
                     },
                     "429": {
-                        "description": "Too many OTP requests. Please wait before requesting a new OTP.",
+                        "description": "Too many OTP requests",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -297,7 +305,43 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "example": "Please wait before requesting a new OTP."
+                                            "example": "Please wait 7 minutes and 30 seconds before requesting a new OTP."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "example": []
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (e.g., email not found)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "The given data was invalid."
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "email": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string",
+                                                        "example": "The selected email is invalid."
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"
@@ -306,7 +350,7 @@
                         }
                     },
                     "500": {
-                        "description": "Server error while resending OTP.",
+                        "description": "Server error while resending OTP",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -318,6 +362,15 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Failed to resend OTP."
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "exception": {
+                                                    "type": "string",
+                                                    "example": "Some exception message"
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"
