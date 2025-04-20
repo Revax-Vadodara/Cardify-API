@@ -34,54 +34,55 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/api/auth/register",
-     *     summary="Register a new user",
-     *     description="Registers a new user and sends an OTP to their email for verification. Automatically associates the user with a tenant and stores optional geolocation data if provided.",
-     *     operationId="registerUser",
      *     tags={"Authentication"},
+     *     summary="Register a new user",
+     *     description="Registers a new user with optional geolocation and IP address info. Sends OTP to email.",
+     *     operationId="registerUser",
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
      *             required={"name", "email", "password"},
      *             @OA\Property(property="name", type="string", example="Alok Rathava"),
-     *             @OA\Property(property="email", type="string", format="email", example="rathava1998@yopmail.com"),
-     *             @OA\Property(property="password", type="string", format="password", example="securePassword123"),
-     *             @OA\Property(property="phone_number", type="string", example="9876543210"),
-     *             @OA\Property(property="latitude", type="number", format="float", example=22.3039),
-     *             @OA\Property(property="longitude", type="number", format="float", example=73.1926),
-     *             @OA\Property(property="city", type="string", example="Vadodara"),
+     *             @OA\Property(property="email", type="string", format="email", example="alok@example.com"),
+     *             @OA\Property(property="password", type="string", format="password", minLength=8, example="StrongPass123!"),
+     *             @OA\Property(property="phone_number", type="string", example="+14165550123"),
+     *             @OA\Property(property="latitude", type="number", format="float", example=23.0225),
+     *             @OA\Property(property="longitude", type="number", format="float", example=72.5714),
+     *             @OA\Property(property="city", type="string", example="Ahmedabad"),
      *             @OA\Property(property="state", type="string", example="Gujarat"),
      *             @OA\Property(property="country", type="string", example="India"),
-     *             @OA\Property(property="location_accuracy", type="string", example="12.5")
+     *             @OA\Property(property="location_accuracy", type="number", format="float", example=15.2),
+     *             @OA\Property(property="ip_address", type="string", format="ipv4", example="103.21.244.0")
      *         )
      *     ),
      *     @OA\Response(
      *         response=201,
-     *         description="User registered successfully.",
+     *         description="User registered successfully. OTP sent.",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=true),
      *             @OA\Property(property="message", type="string", example="User registered successfully. Please verify your email."),
      *             @OA\Property(property="data", type="object",
-     *                 @OA\Property(property="user_id", type="string", format="uuid", example="b7202ca6-a511-4cbb-a73b-2e9087f4f6de")
+     *                 @OA\Property(property="user_id", type="string", format="uuid", example="b418e74b-7048-495f-adb5-90d3ce65e776")
      *             )
      *         )
      *     ),
      *     @OA\Response(
      *         response=422,
-     *         description="Validation error",
+     *         description="Validation failed",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Validation Error"),
+     *             @OA\Property(property="message", type="string", example="Validation error"),
      *             @OA\Property(property="errors", type="object")
      *         )
      *     ),
      *     @OA\Response(
      *         response=500,
-     *         description="Server error",
+     *         description="Server error during registration",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Register error"),
      *             @OA\Property(property="errors", type="object",
-     *                 @OA\Property(property="exception", type="string", example="SQLSTATE[42S22]: Column not found...")
+     *                 @OA\Property(property="exception", type="string", example="SQLSTATE[HY000]: General error: 1364 Field 'ip_address_id' doesn't have a default value...")
      *             )
      *         )
      *     )
@@ -99,28 +100,39 @@ class AuthController extends Controller
             'city' => 'nullable|string|max:100',
             'state' => 'nullable|string|max:100',
             'country' => 'nullable|string|max:100',
-            'location_accuracy' => 'nullable|string|max:100',
+            'location_accuracy' => 'nullable|numeric',
+            'ip_address' => 'nullable|ip',
         ]);
 
         if ($validator->fails()) {
             return ResponseHandler::validationError($validator->errors());
         }
 
+        $ip = $request->input('ip_address')
+            ?? $request->header('X-Forwarded-For')
+            ?? $request->ip();
+
         try {
-            $otp = rand(100000, 999999);
-            $userId = Str::uuid();
-            $geoId = Str::uuid();
+            $userId = (string)Str::uuid();
+            $ipAddressId = (string)Str::uuid();
+            $sessionId = (string)Str::uuid();
+            $geoId = (string)Str::uuid();
+            $otp = rand(100_000, 999_999);
             $otpExpiresAt = Carbon::now()->addMinutes(10);
-            $email = $request->email;
-            $ipAddressId = null;
 
             DB::transaction(function () use (
-                $request, $otp, $userId, $geoId, $otpExpiresAt, &$ipAddressId
+                $request,
+                $userId,
+                $ipAddressId,
+                $sessionId,
+                $geoId,
+                $otp,
+                $otpExpiresAt,
+                $ip
             ) {
-                User::create([
+                DB::table('users')->insert([
                     'id' => $userId,
                     'subscription_id' => null,
-                    'role_id' => null,
                     'name' => $request->name,
                     'email' => $request->email,
                     'username' => Str::slug($request->name) . '-' . Str::random(4),
@@ -135,41 +147,48 @@ class AuthController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                if ($request->latitude || $request->longitude || $request->ip()) {
-                    $ipAddressId = (string)Str::uuid();
+                DB::table('ip_addresses')->insert([
+                    'id' => $ipAddressId,
+                    'ip_address' => $ip,
+                    'latitude' => $request->latitude ?? 0,
+                    'longitude' => $request->longitude ?? 0,
+                    'city' => $request->city,
+                    'state' => $request->state,
+                    'country' => $request->country,
+                    'location_accuracy' => $request->location_accuracy,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-                    DB::table('ip_addresses')->insert([
-                        'id' => $ipAddressId,
-                        'ip_address' => $request->ip(),
-                        'latitude' => $request->latitude,
-                        'longitude' => $request->longitude,
-                        'city' => $request->city,
-                        'state' => $request->state,
-                        'country' => $request->country,
-                        'location_accuracy' => $request->location_accuracy,
-                        'created_at' => now(),
-                        'updated_at' => now()
-                    ]);
-                }
+                DB::table('sessions')->insert([
+                    'id' => $sessionId,
+                    'user_id' => $userId,
+                    'payload' => 'register',
+                    'ip_address_id' => $ipAddressId,
+                    'user_agent' => $request->userAgent(),
+                    'last_activity' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-                if ($ipAddressId) {
-                    UserGeolocation::create([
-                        'id' => $geoId,
-                        'user_id' => $userId,
-                        'ip_address_id' => $ipAddressId,
-                        'event_type' => 'signup',
-                        'created_at' => now(),
-                        'updated_at' => now()
-                    ]);
-                }
+                DB::table('user_geolocation')->insert([
+                    'id' => $geoId,
+                    'user_id' => $userId,
+                    'ip_address_id' => $ipAddressId,
+                    'session_id' => $sessionId,
+                    'event_type' => 'signup',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
             });
 
-            Mail::to($email)->queue(new OtpMail($otp));
+            Mail::to($request->email)->queue(new OtpMail($otp));
 
-            return ResponseHandler::success('User registered successfully. Please verify your email.', [
-                'user_id' => $userId
-            ], 201);
-
+            return ResponseHandler::success(
+                'User registered successfully. Please verify your email.',
+                ['user_id' => $userId],
+                201
+            );
         } catch (\Throwable $e) {
             return ResponseHandler::serverError('Register error', [
                 'exception' => $e->getMessage()

@@ -15,7 +15,7 @@
                     "Authentication"
                 ],
                 "summary": "Register a new user",
-                "description": "Registers a new user and sends an OTP to their email for verification. Automatically associates the user with a tenant and stores optional geolocation data if provided.",
+                "description": "Registers a new user with optional geolocation and IP address info. Sends OTP to email.",
                 "operationId": "registerUser",
                 "requestBody": {
                     "required": true,
@@ -35,30 +35,31 @@
                                     "email": {
                                         "type": "string",
                                         "format": "email",
-                                        "example": "rathava1998@yopmail.com"
+                                        "example": "alok@example.com"
                                     },
                                     "password": {
                                         "type": "string",
                                         "format": "password",
-                                        "example": "securePassword123"
+                                        "minLength": 8,
+                                        "example": "StrongPass123!"
                                     },
                                     "phone_number": {
                                         "type": "string",
-                                        "example": "9876543210"
+                                        "example": "+14165550123"
                                     },
                                     "latitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": 22.3039
+                                        "example": 23.0225
                                     },
                                     "longitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": 73.1926
+                                        "example": 72.5714
                                     },
                                     "city": {
                                         "type": "string",
-                                        "example": "Vadodara"
+                                        "example": "Ahmedabad"
                                     },
                                     "state": {
                                         "type": "string",
@@ -69,8 +70,14 @@
                                         "example": "India"
                                     },
                                     "location_accuracy": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 15.2
+                                    },
+                                    "ip_address": {
                                         "type": "string",
-                                        "example": "high"
+                                        "format": "ipv4",
+                                        "example": "103.21.244.0"
                                     }
                                 },
                                 "type": "object"
@@ -80,7 +87,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "User registered successfully.",
+                        "description": "User registered successfully. OTP sent.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -98,7 +105,7 @@
                                                 "user_id": {
                                                     "type": "string",
                                                     "format": "uuid",
-                                                    "example": "b7202ca6-a511-4cbb-a73b-2e9087f4f6de"
+                                                    "example": "b418e74b-7048-495f-adb5-90d3ce65e776"
                                                 }
                                             },
                                             "type": "object"
@@ -110,7 +117,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error",
+                        "description": "Validation failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -121,7 +128,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "example": "Validation Error"
+                                            "example": "Validation error"
                                         },
                                         "errors": {
                                             "type": "object"
@@ -133,7 +140,7 @@
                         }
                     },
                     "500": {
-                        "description": "Server error",
+                        "description": "Server error during registration",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -150,7 +157,7 @@
                                             "properties": {
                                                 "exception": {
                                                     "type": "string",
-                                                    "example": "SQLSTATE[42S22]: Column not found..."
+                                                    "example": "SQLSTATE[HY000]: General error: 1364 Field 'ip_address_id' doesn't have a default value..."
                                                 }
                                             },
                                             "type": "object"
