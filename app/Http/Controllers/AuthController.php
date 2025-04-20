@@ -216,34 +216,55 @@ class AuthController extends Controller
      */
     public function verifyEmail(Request $request)
     {
+        $data = $request->validate([
+            'email' => 'required|email',
+            'otp'   => 'required|integer',
+        ]);
+
         try {
-            $request->validate([
-                'email' => 'required|email',
-                'otp' => 'required|integer'
-            ]);
+            $user = DB::transaction(function () use ($data) {
+                $user = User::where('email', $data['email'])
+                    ->lockForUpdate()
+                    ->first();
 
-            $user = User::where('email', $request->email)->where('otp', $request->otp)->first();
+                if (! $user || (int)$user->otp !== (int)$data['otp']) {
+                    throw new \InvalidArgumentException('Invalid OTP or Email', 400);
+                }
 
-            if (!$user) {
-                return ResponseHandler::error('Invalid OTP or Email', [], 400);
-            }
+                if ($user->email_verified_at) {
+                    throw new \InvalidArgumentException('Email already verified.', 400);
+                }
 
-            if (Carbon::now()->greaterThan($user->otp_expires_at)) {
-                return ResponseHandler::error('OTP expired. Please request a new one.', [], 400);
-            }
+                if (now()->greaterThan($user->otp_expires_at)) {
+                    throw new \InvalidArgumentException(
+                        'OTP expired. Please request a new one.', 400
+                    );
+                }
 
-            $user->update([
-                'email_verified_at' => now(),
-                'is_active' => true,
-                'status' => 'active',
-                'otp' => null,
-                'otp_expires_at' => null
-            ]);
+                $user->update([
+                    'email_verified_at' => now(),
+                    'is_active'         => true,
+                    'status'            => 'active',
+                    'otp'               => null,
+                    'otp_expires_at'    => null,
+                ]);
 
-            return ResponseHandler::success('Email verified successfully.', ['user' => $user]);
+                return $user;
+            });
 
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Verification error', $exception->getMessage());
+            return ResponseHandler::success(
+                'Email verified successfully.',
+                ['user' => $user]
+            );
+
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHandler::error($e->getMessage(), [], $e->getCode());
+
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError(
+                'Verification error',
+                ['exception' => $e->getMessage()]
+            );
         }
     }
 
