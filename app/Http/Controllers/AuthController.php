@@ -5,16 +5,19 @@ namespace App\Http\Controllers;
 use App\Helpers\ResponseHandler;
 use App\Mail\OtpMail;
 use App\Models\UserGeolocation;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Passport\Client;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * @OA\Info(
@@ -596,7 +599,6 @@ class AuthController extends Controller
         }
     }
 
-
     /**
      * @OA\Post(
      *     path="/auth/logout",
@@ -737,28 +739,55 @@ class AuthController extends Controller
     public function profile(Request $request)
     {
         try {
-            if (!$request->user()) {
-                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
-            }
+            return DB::transaction(function () use ($request) {
+                $user = $request->user();
 
-            $user = $request->user();
+                if (!$user) {
+                    throw new AuthenticationException('Unauthorized. Please login first.');
+                }
 
-            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
-                return ResponseHandler::error("Your account is {$user->status}. Contact support.", [], 403);
-            }
+                $blockedStatuses = [
+                    'inactive',   // user explicitly deactivated
+                    'restricted', // limited access
+                    'banned',     // permanently banned
+                    'on-hold',    // temporarily suspended
+                    'suspended',  // another flavor of temporary ban
+                ];
 
-            return ResponseHandler::success('User profile retrieved successfully.', [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'phone_number' => $user->phone_number,
-                'status' => $user->status,
-                'created_at' => $user->created_at,
-                'updated_at' => $user->updated_at
+                if ($user->status === 'pending') {
+                    throw new \InvalidArgumentException(
+                        'Please verify your email before logging in.',
+                        403
+                    );
+                }
+
+                if (in_array($user->status, $blockedStatuses, true)) {
+                    throw new \InvalidArgumentException(
+                        "Your account is {$user->status}. Contact support.",
+                        403
+                    );
+                }
+
+                return ResponseHandler::success('User profile retrieved successfully.', [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone_number' => $user->phone_number,
+                    'status' => $user->status
+                ]);
+            });
+        } catch (AuthenticationException $e) {
+            return ResponseHandler::error($e->getMessage(), [], 401);
+        } catch (AccessDeniedHttpException $e) {
+            return ResponseHandler::error($e->getMessage(), [], 403);
+        } catch (\Throwable $e) {
+            Log::error('Error in profile()', [
+                'message' => $e->getMessage(),
+                'user_id' => optional($request->user())->id,
+                'stack' => $e->getTraceAsString(),
             ]);
 
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Error retrieving profile.', $exception->getMessage());
+            return ResponseHandler::serverError('Error retrieving profile.', $e->getMessage());
         }
     }
 
