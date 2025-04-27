@@ -8,6 +8,8 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Models\UserRoles;
+use App\Models\UserGeolocation;
 
 class User extends Authenticatable
 {
@@ -128,4 +130,5 @@ class User extends Authenticatable
             })
             ->exists();
     }
+
 }

@@ -15,7 +15,8 @@
                     "Authentication"
                 ],
                 "summary": "Register a new user",
-                "operationId": "d764dd091cc4494ae0baf360b03319f3",
+                "description": "Registers a new user with optional geolocation and IP address info. Sends OTP to email.",
+                "operationId": "registerUser",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -29,43 +30,54 @@
                                 "properties": {
                                     "name": {
                                         "type": "string",
-                                        "example": "John Doe"
+                                        "example": "Alok Rathava"
                                     },
                                     "email": {
                                         "type": "string",
                                         "format": "email",
-                                        "example": "johndoe@example.com"
+                                        "example": "alok@example.com"
                                     },
                                     "password": {
                                         "type": "string",
                                         "format": "password",
-                                        "example": "securePassword123"
+                                        "minLength": 8,
+                                        "example": "StrongPass123!"
                                     },
                                     "phone_number": {
                                         "type": "string",
-                                        "example": "9876543210"
+                                        "example": "+14165550123"
                                     },
                                     "latitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": "37.7749"
+                                        "example": 23.0225
                                     },
                                     "longitude": {
                                         "type": "number",
                                         "format": "float",
-                                        "example": "-122.4194"
+                                        "example": 72.5714
                                     },
                                     "city": {
                                         "type": "string",
-                                        "example": "San Francisco"
+                                        "example": "Ahmedabad"
                                     },
                                     "state": {
                                         "type": "string",
-                                        "example": "California"
+                                        "example": "Gujarat"
                                     },
                                     "country": {
                                         "type": "string",
-                                        "example": "USA"
+                                        "example": "India"
+                                    },
+                                    "location_accuracy": {
+                                        "type": "number",
+                                        "format": "float",
+                                        "example": 15.2
+                                    },
+                                    "ip_address": {
+                                        "type": "string",
+                                        "format": "ipv4",
+                                        "example": "103.21.244.0"
                                     }
                                 },
                                 "type": "object"
@@ -75,13 +87,86 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "User registered successfully."
+                        "description": "User registered successfully. OTP sent.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "User registered successfully. Please verify your email."
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "user_id": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "example": "b418e74b-7048-495f-adb5-90d3ce65e776"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     },
-                    "400": {
-                        "description": "Validation errors."
+                    "422": {
+                        "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Validation error"
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     },
                     "500": {
-                        "description": "Server error."
+                        "description": "Server error during registration",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Register error"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "exception": {
+                                                    "type": "string",
+                                                    "example": "SQLSTATE[HY000]: General error: 1364 Field 'ip_address_id' doesn't have a default value..."
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -131,14 +216,14 @@
                 }
             }
         },
-        "/auth/resend-otp": {
+        "/api/auth/resend-otp": {
             "post": {
                 "tags": [
                     "Authentication"
                 ],
-                "summary": "Resend OTP for Email Verification",
-                "description": "This endpoint allows users to request a new OTP for email verification.",
-                "operationId": "b65989f4c5d90ba56395d6e908e30a5b",
+                "summary": "Resend OTP for email verification",
+                "description": "Allows a user to request a new OTP for email verification, unless recently requested or already verified.",
+                "operationId": "resendOtp",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -151,7 +236,7 @@
                                     "email": {
                                         "type": "string",
                                         "format": "email",
-                                        "example": "johndoe@example.com"
+                                        "example": "alok@yopmail.com"
                                     }
                                 },
                                 "type": "object"
@@ -161,7 +246,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "A new OTP has been sent to your email.",
+                        "description": "OTP resent successfully",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -173,6 +258,10 @@
                                         "message": {
                                             "type": "string",
                                             "example": "A new OTP has been sent to your email."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "example": []
                                         }
                                     },
                                     "type": "object"
@@ -181,7 +270,7 @@
                         }
                     },
                     "400": {
-                        "description": "Email is already verified or invalid request.",
+                        "description": "Email already verified",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -193,6 +282,10 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Email is already verified."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "example": []
                                         }
                                     },
                                     "type": "object"
@@ -201,7 +294,7 @@
                         }
                     },
                     "429": {
-                        "description": "Too many OTP requests. Please wait before requesting a new OTP.",
+                        "description": "Too many OTP requests",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -212,7 +305,43 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "example": "Please wait before requesting a new OTP."
+                                            "example": "Please wait 7 minutes and 30 seconds before requesting a new OTP."
+                                        },
+                                        "errors": {
+                                            "type": "object",
+                                            "example": []
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed (e.g., email not found)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "The given data was invalid."
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "email": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string",
+                                                        "example": "The selected email is invalid."
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"
@@ -221,7 +350,7 @@
                         }
                     },
                     "500": {
-                        "description": "Server error while resending OTP.",
+                        "description": "Server error while resending OTP",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -233,6 +362,15 @@
                                         "message": {
                                             "type": "string",
                                             "example": "Failed to resend OTP."
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "exception": {
+                                                    "type": "string",
+                                                    "example": "Some exception message"
+                                                }
+                                            },
+                                            "type": "object"
                                         }
                                     },
                                     "type": "object"

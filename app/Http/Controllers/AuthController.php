@@ -5,15 +5,19 @@ namespace App\Http\Controllers;
 use App\Helpers\ResponseHandler;
 use App\Mail\OtpMail;
 use App\Models\UserGeolocation;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Laravel\Passport\Client;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * @OA\Info(
@@ -33,90 +37,165 @@ class AuthController extends Controller
     /**
      * @OA\Post(
      *     path="/api/auth/register",
-     *     summary="Register a new user",
      *     tags={"Authentication"},
+     *     summary="Register a new user",
+     *     description="Registers a new user with optional geolocation and IP address info. Sends OTP to email.",
+     *     operationId="registerUser",
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
-     *             required={"name","email","password"},
-     *             @OA\Property(property="name", type="string", example="John Doe"),
-     *             @OA\Property(property="email", type="string", format="email", example="johndoe@example.com"),
-     *             @OA\Property(property="password", type="string", format="password", example="securePassword123"),
-     *             @OA\Property(property="phone_number", type="string", example="9876543210"),
-     *             @OA\Property(property="latitude", type="number", format="float", example="37.7749"),
-     *             @OA\Property(property="longitude", type="number", format="float", example="-122.4194"),
-     *             @OA\Property(property="city", type="string", example="San Francisco"),
-     *             @OA\Property(property="state", type="string", example="California"),
-     *             @OA\Property(property="country", type="string", example="USA"),
+     *             required={"name", "email", "password"},
+     *             @OA\Property(property="name", type="string", example="Alok Rathava"),
+     *             @OA\Property(property="email", type="string", format="email", example="alok@example.com"),
+     *             @OA\Property(property="password", type="string", format="password", minLength=8, example="StrongPass123!"),
+     *             @OA\Property(property="phone_number", type="string", example="+14165550123"),
+     *             @OA\Property(property="latitude", type="number", format="float", example=23.0225),
+     *             @OA\Property(property="longitude", type="number", format="float", example=72.5714),
+     *             @OA\Property(property="city", type="string", example="Ahmedabad"),
+     *             @OA\Property(property="state", type="string", example="Gujarat"),
+     *             @OA\Property(property="country", type="string", example="India"),
+     *             @OA\Property(property="location_accuracy", type="number", format="float", example=15.2),
+     *             @OA\Property(property="ip_address", type="string", format="ipv4", example="103.21.244.0")
      *         )
      *     ),
-     *     @OA\Response(response=201, description="User registered successfully."),
-     *     @OA\Response(response=400, description="Validation errors."),
-     *     @OA\Response(response=500, description="Server error.")
+     *     @OA\Response(
+     *         response=201,
+     *         description="User registered successfully. OTP sent.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="User registered successfully. Please verify your email."),
+     *             @OA\Property(property="data", type="object",
+     *                 @OA\Property(property="user_id", type="string", format="uuid", example="b418e74b-7048-495f-adb5-90d3ce65e776")
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation failed",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Validation error"),
+     *             @OA\Property(property="errors", type="object")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server error during registration",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Register error"),
+     *             @OA\Property(property="errors", type="object",
+     *                 @OA\Property(property="exception", type="string", example="SQLSTATE[HY000]: General error: 1364 Field 'ip_address_id' doesn't have a default value...")
+     *             )
+     *         )
+     *     )
      * )
      */
     public function register(Request $request)
     {
+        $validator = Validator::make($request->all(), [
+            'name' => 'required|string|max:255',
+            'email' => 'required|string|email|max:255|unique:users',
+            'password' => 'required|string|min:8',
+            'phone_number' => 'nullable|string|max:20',
+            'latitude' => 'nullable|numeric',
+            'longitude' => 'nullable|numeric',
+            'city' => 'nullable|string|max:100',
+            'state' => 'nullable|string|max:100',
+            'country' => 'nullable|string|max:100',
+            'location_accuracy' => 'nullable|numeric',
+            'ip_address' => 'nullable|ip',
+        ]);
+
+        if ($validator->fails()) {
+            return ResponseHandler::validationError($validator->errors());
+        }
+
+        $ip = $request->input('ip_address')
+            ?? $request->header('X-Forwarded-For')
+            ?? $request->ip();
+
         try {
-            // Validate request
-            $validator = Validator::make($request->all(), [
-                'name' => 'required|string|max:255',
-                'email' => 'required|string|email|max:255|unique:users',
-                'password' => 'required|string|min:8',
-                'phone_number' => 'nullable|string|max:20',
-                'latitude' => 'nullable|numeric',
-                'longitude' => 'nullable|numeric',
-                'city' => 'nullable|string|max:100',
-                'state' => 'nullable|string|max:100',
-                'country' => 'nullable|string|max:100'
+            $userId = (string)Str::uuid();
+            $ipAddressId = (string)Str::uuid();
+            $sessionId = (string)Str::uuid();
+            $geoId = (string)Str::uuid();
+            $otp = rand(100_000, 999_999);
+            $otpExpiresAt = Carbon::now()->addMinutes(10);
+
+            DB::transaction(function () use (
+                $request,
+                $userId,
+                $ipAddressId,
+                $sessionId,
+                $geoId,
+                $otp,
+                $otpExpiresAt,
+                $ip
+            ) {
+                DB::table('users')->insert([
+                    'id' => $userId,
+                    'subscription_id' => null,
+                    'name' => $request->name,
+                    'email' => $request->email,
+                    'username' => Str::slug($request->name) . '-' . Str::random(4),
+                    'phone_number' => $request->phone_number,
+                    'email_verified_at' => null,
+                    'password' => Hash::make($request->password),
+                    'is_active' => false,
+                    'status' => 'pending',
+                    'otp' => $otp,
+                    'otp_expires_at' => $otpExpiresAt,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('ip_addresses')->insert([
+                    'id' => $ipAddressId,
+                    'ip_address' => $ip,
+                    'latitude' => $request->latitude ?? 0,
+                    'longitude' => $request->longitude ?? 0,
+                    'city' => $request->city,
+                    'state' => $request->state,
+                    'country' => $request->country,
+                    'location_accuracy' => $request->location_accuracy,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('sessions')->insert([
+                    'id' => $sessionId,
+                    'user_id' => $userId,
+                    'payload' => 'register',
+                    'ip_address_id' => $ipAddressId,
+                    'user_agent' => $request->userAgent(),
+                    'last_activity' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('user_geolocation')->insert([
+                    'id' => $geoId,
+                    'user_id' => $userId,
+                    'ip_address_id' => $ipAddressId,
+                    'session_id' => $sessionId,
+                    'event_type' => 'signup',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            });
+
+            Mail::to($request->email)->queue(new OtpMail($otp));
+
+            return ResponseHandler::success(
+                'User registered successfully. Please verify your email.',
+                ['user_id' => $userId],
+                201
+            );
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError('Register error', [
+                'exception' => $e->getMessage()
             ]);
-
-            if ($validator->fails()) {
-                return ResponseHandler::validationError($validator->errors());
-            }
-
-            // Generate OTP
-            $otp = rand(100000, 999999);
-            $tenantId = $request->tenant_id ?? Str::uuid();
-
-            // Create User
-            $user = User::create([
-                'id' => Str::uuid(),
-                'tenant_id' => $tenantId,
-                'subscription_id' => null,
-                'role_id' => null,
-                'name' => $request->name,
-                'email' => $request->email,
-                'username' => Str::slug($request->name),
-                'phone_number' => $request->phone_number,
-                'email_verified_at' => null,
-                'password' => Hash::make($request->password),
-                'is_active' => false,
-                'status' => 'pending',
-                'otp' => $otp,
-                'otp_expires_at' => Carbon::now()->addMinutes(10)
-            ]);
-
-            Mail::to($user->email)->send(new OtpMail($otp));
-
-            UserGeolocation::create([
-                'id' => Str::uuid(),
-                'user_id' => $user->id,
-                'event_type' => 'signup',
-                'latitude' => $request->latitude,
-                'longitude' => $request->longitude,
-                'city' => $request->city,
-                'state' => $request->state,
-                'country' => $request->country,
-                'location_accuracy' => $request->location_accuracy
-            ]);
-
-            return ResponseHandler::success('User registered successfully. Please verify your email.', [
-                'user_id' => $user->id
-            ], 201);
-
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Register error', $exception->getMessage());
         }
     }
 
@@ -140,135 +219,200 @@ class AuthController extends Controller
      */
     public function verifyEmail(Request $request)
     {
+        $data = $request->validate([
+            'email' => 'required|email',
+            'otp' => 'required|integer',
+        ]);
+
         try {
-            $request->validate([
-                'email' => 'required|email',
-                'otp' => 'required|integer'
-            ]);
+            $user = DB::transaction(function () use ($data) {
+                $user = User::where('email', $data['email'])
+                    ->lockForUpdate()
+                    ->first();
 
-            $user = User::where('email', $request->email)->where('otp', $request->otp)->first();
+                if (!$user || (int)$user->otp !== (int)$data['otp']) {
+                    throw new \InvalidArgumentException('Invalid OTP or Email', 400);
+                }
 
-            if (!$user) {
-                return ResponseHandler::error('Invalid OTP or Email', [], 400);
-            }
+                if ($user->email_verified_at) {
+                    throw new \InvalidArgumentException('Email already verified.', 400);
+                }
 
-            if (Carbon::now()->greaterThan($user->otp_expires_at)) {
-                return ResponseHandler::error('OTP expired. Please request a new one.', [], 400);
-            }
+                if (now()->greaterThan($user->otp_expires_at)) {
+                    throw new \InvalidArgumentException(
+                        'OTP expired. Please request a new one.', 400
+                    );
+                }
 
-            $user->update([
-                'email_verified_at' => now(),
-                'is_active' => true,
-                'status' => 'active',
-                'otp' => null,
-                'otp_expires_at' => null
-            ]);
+                $user->update([
+                    'email_verified_at' => now(),
+                    'is_active' => true,
+                    'status' => 'active',
+                    'otp' => null,
+                    'otp_expires_at' => null,
+                ]);
 
-            return ResponseHandler::success('Email verified successfully.', ['user' => $user]);
+                return $user;
+            });
 
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Verification error', $exception->getMessage());
+            return ResponseHandler::success(
+                'Email verified successfully.',
+                ['user' => $user]
+            );
+
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHandler::error($e->getMessage(), [], $e->getCode());
+
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError(
+                'Verification error',
+                ['exception' => $e->getMessage()]
+            );
         }
     }
 
     /**
      * @OA\Post(
-     *     path="/auth/resend-otp",
-     *     summary="Resend OTP for Email Verification",
-     *     description="This endpoint allows users to request a new OTP for email verification.",
+     *     path="/api/auth/resend-otp",
      *     tags={"Authentication"},
+     *     summary="Resend OTP for email verification",
+     *     description="Allows a user to request a new OTP for email verification, unless recently requested or already verified.",
+     *     operationId="resendOtp",
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
      *             required={"email"},
-     *             @OA\Property(property="email", type="string", format="email", example="johndoe@example.com")
+     *             @OA\Property(property="email", type="string", format="email", example="alok@yopmail.com")
      *         )
      *     ),
      *     @OA\Response(
      *         response=200,
-     *         description="A new OTP has been sent to your email.",
+     *         description="OTP resent successfully",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="A new OTP has been sent to your email.")
+     *             @OA\Property(property="message", type="string", example="A new OTP has been sent to your email."),
+     *             @OA\Property(property="data", type="object", example={})
      *         )
      *     ),
      *     @OA\Response(
      *         response=400,
-     *         description="Email is already verified or invalid request.",
+     *         description="Email already verified",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Email is already verified.")
+     *             @OA\Property(property="message", type="string", example="Email is already verified."),
+     *             @OA\Property(property="errors", type="object", example={})
      *         )
      *     ),
      *     @OA\Response(
      *         response=429,
-     *         description="Too many OTP requests. Please wait before requesting a new OTP.",
+     *         description="Too many OTP requests",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Please wait before requesting a new OTP.")
+     *             @OA\Property(property="message", type="string", example="Please wait 7 minutes and 30 seconds before requesting a new OTP."),
+     *             @OA\Property(property="errors", type="object", example={})
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation failed (e.g., email not found)",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="The given data was invalid."),
+     *             @OA\Property(property="errors", type="object",
+     *                 @OA\Property(property="email", type="array", @OA\Items(type="string", example="The selected email is invalid."))
+     *             )
      *         )
      *     ),
      *     @OA\Response(
      *         response=500,
-     *         description="Server error while resending OTP.",
+     *         description="Server error while resending OTP",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
-     *             @OA\Property(property="message", type="string", example="Failed to resend OTP.")
+     *             @OA\Property(property="message", type="string", example="Failed to resend OTP."),
+     *             @OA\Property(property="errors", type="object",
+     *                 @OA\Property(property="exception", type="string", example="Some exception message")
+     *             )
      *         )
      *     )
      * )
      */
     public function resendOtp(Request $request)
     {
+        $data = $request->validate([
+            'email' => 'required|email|exists:users,email',
+        ]);
+
         try {
+            $result = DB::transaction(function () use ($data) {
+                $user = User::where('email', $data['email'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $validator = Validator::make($request->all(), [
-                'email' => 'required|email|exists:users,email'
-            ]);
+                if ($user->email_verified_at) {
+                    throw new \InvalidArgumentException('Email is already verified.', 400);
+                }
 
-            if ($validator->fails()) {
-                return ResponseHandler::validationError($validator->errors());
-            }
+                if ($user->otp_expires_at) {
+                    $expires = Carbon::parse($user->otp_expires_at);
+                    $nextAllowed = $expires->copy()->subMinutes(8);
+                    if (now()->lt($nextAllowed)) {
+                        $secondsRemaining = now()->diffInSeconds($nextAllowed);
+                        $minutes = floor($secondsRemaining / 60);
+                        $seconds = $secondsRemaining % 60;
+                        $timeStr = trim(
+                            ($minutes ? $minutes . ' minute' . ($minutes > 1 ? 's' : '') : '') .
+                            ($minutes && $seconds ? ' and ' : '') .
+                            ($seconds ? $seconds . ' second' . ($seconds > 1 ? 's' : '') : '')
+                        );
+                        throw new \InvalidArgumentException(
+                            "Please wait {$timeStr} before requesting a new OTP.",
+                            429
+                        );
+                    }
+                }
 
-            $user = User::where('email', $request->email)->first();
+                $newOtp = rand(100_000, 999_999);
+                $user->update([
+                    'otp' => $newOtp,
+                    'otp_expires_at' => now()->addMinutes(10),
+                ]);
 
-            if ($user->email_verified_at) {
-                return ResponseHandler::error('Email is already verified.', [], 400);
-            }
+                return ['user' => $user, 'otp' => $newOtp];
+            });
 
-            if ($user->otp_expires_at && Carbon::now()->lt(Carbon::parse($user->otp_expires_at)->subMinutes(8))) {
-                return ResponseHandler::error('Please wait before requesting a new OTP.', [], 429);
-            }
+            Mail::to($result['user']->email)
+                ->queue(new OtpMail($result['otp']));
 
-            $newOtp = rand(100000, 999999);
+            return ResponseHandler::success(
+                'A new OTP has been sent to your email.',
+                [],
+                200
+            );
 
-            $user->update([
-                'otp' => $newOtp,
-                'otp_expires_at' => Carbon::now()->addMinutes(10)
-            ]);
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHandler::error($e->getMessage(), [], $e->getCode());
 
-            Mail::to($user->email)->send(new OtpMail($newOtp));
-
-            return ResponseHandler::success('A new OTP has been sent to your email.', [], 200);
-
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Failed to resend OTP.', $exception->getMessage());
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError(
+                'Failed to resend OTP.',
+                ['exception' => $e->getMessage()]
+            );
         }
     }
 
     /**
      * @OA\Post(
      *     path="/api/auth/login",
-     *     summary="User Login",
-     *     description="Authenticate user and generate a Sanctum token with 1-day expiration.",
-     *     operationId="loginUser",
      *     tags={"Authentication"},
+     *     summary="User login",
+     *     description="Logs in a user by validating credentials, checking account status, logging activity, and returning a bearer token.",
+     *     operationId="loginUser",
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\JsonContent(
      *             required={"email", "password"},
-     *             @OA\Property(property="email", type="string", format="email", example="user@example.com"),
-     *             @OA\Property(property="password", type="string", format="password", example="Password@123")
+     *             @OA\Property(property="email", type="string", format="email", example="alok@yopmail.com"),
+     *             @OA\Property(property="password", type="string", format="password", example="StrongPass123!")
      *         )
      *     ),
      *     @OA\Response(
@@ -278,86 +422,180 @@ class AuthController extends Controller
      *             @OA\Property(property="success", type="boolean", example=true),
      *             @OA\Property(property="message", type="string", example="Login successful."),
      *             @OA\Property(property="data", type="object",
-     *                 @OA\Property(property="token", type="string", example="Bearer 1|qwertyuiopasdfghjklzxcvbnm"),
-     *                 @OA\Property(property="expires_at", type="string", format="date-time", example="2025-03-14T12:00:00Z"),
-     *                 @OA\Property(property="user", type="object",
-     *                     @OA\Property(property="id", type="string", example="550e8400-e29b-41d4-a716-446655440000"),
-     *                     @OA\Property(property="name", type="string", example="John Doe"),
-     *                     @OA\Property(property="email", type="string", example="user@example.com"),
-     *                     @OA\Property(property="status", type="string", example="active"),
-     *                 )
+     *                 @OA\Property(property="token", type="string", example="1|AbC123xYz..."),
+     *                 @OA\Property(property="expires_at", type="string", format="date-time", example="2025-04-21T12:00:00Z")
      *             )
      *         )
      *     ),
      *     @OA\Response(
      *         response=401,
-     *         description="Unauthorized - Invalid credentials",
+     *         description="Invalid credentials",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Invalid email or password."),
-     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *             @OA\Property(property="errors", type="object", example={})
      *         )
      *     ),
      *     @OA\Response(
      *         response=403,
-     *         description="Forbidden - Account not verified or restricted",
+     *         description="Email not verified or account blocked",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Please verify your email before logging in."),
-     *             @OA\Property(property="errors", type="array", @OA\Items(type="string"))
+     *             @OA\Property(property="errors", type="object", example={})
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=422,
+     *         description="Validation error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="The given data was invalid."),
+     *             @OA\Property(property="errors", type="object",
+     *                 @OA\Property(property="email", type="array", @OA\Items(type="string", example="The email field is required.")),
+     *                 @OA\Property(property="password", type="array", @OA\Items(type="string", example="The password must be at least 8 characters."))
+     *             )
      *         )
      *     ),
      *     @OA\Response(
      *         response=500,
-     *         description="Server Error",
+     *         description="Server error",
      *         @OA\JsonContent(
      *             @OA\Property(property="success", type="boolean", example=false),
      *             @OA\Property(property="message", type="string", example="Login error"),
-     *             @OA\Property(property="errors", type="string", example="Exception message here")
+     *             @OA\Property(property="errors", type="object",
+     *                 @OA\Property(property="exception", type="string", example="SQLSTATE[23000]: Integrity constraint violation...")
+     *             )
      *         )
      *     )
      * )
      */
     public function login(Request $request)
     {
+        $data = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string|min:8',
+        ]);
+
+        $ip = $request->header('X-Forwarded-For')
+            ?? $request->ip();
+
         try {
-            $validator = Validator::make($request->all(), [
-                'email' => 'required|string|email',
-                'password' => 'required|string|min:8'
-            ]);
+            $result = DB::transaction(function () use ($data, $ip, $request) {
+                $user = User::where('email', $data['email'])
+                    ->select('id', 'email', 'password', 'email_verified_at', 'status')
+                    ->lockForUpdate()
+                    ->first();
 
-            if ($validator->fails()) {
-                return ResponseHandler::validationError($validator->errors());
-            }
+                if (!$user || !Hash::check($data['password'], $user->password)) {
+                    throw new \InvalidArgumentException('Invalid email or password.', 401);
+                }
 
-            $user = User::where('email', $request->email)->first();
+                if (is_null($user->email_verified_at)) {
+                    throw new \InvalidArgumentException(
+                        'Please verify your email before logging in.', 403
+                    );
+                }
 
-            if (!$user || !Hash::check($request->password, $user->password)) {
-                return ResponseHandler::error('Invalid email or password.', [], 401);
-            }
+                $blockedStatuses = [
+                    'inactive',   // user explicitly deactivated
+                    'restricted', // limited access
+                    'banned',     // permanently banned
+                    'on-hold',    // temporarily suspended
+                    'suspended',  // another flavor of temporary ban
+                ];
 
-            if (!$user->email_verified_at) {
-                return ResponseHandler::error('Please verify your email before logging in.', [], 403);
-            }
+                if ($user->status === 'pending') {
+                    throw new \InvalidArgumentException(
+                        'Please verify your email before logging in.',
+                        403
+                    );
+                }
 
-            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
-                return ResponseHandler::error('Your account is ' . $user->status . '. Contact support.', [], 403);
-            }
+                if (in_array($user->status, $blockedStatuses, true)) {
+                    throw new \InvalidArgumentException(
+                        "Your account is {$user->status}. Contact support.",
+                        403
+                    );
+                }
 
-            $token = $user->createToken('CardifyAPI')->plainTextToken;
+                $ipAddressId = (string)Str::uuid();
+                $sessionId = (string)Str::uuid();
+                $geoId = (string)Str::uuid();
+                $auditLogId = (string)Str::uuid();
 
-            $user->tokens()->latest()->first()->update([
-                'expires_at' => now()->addDays(1)
-            ]);
+                DB::table('ip_addresses')->insert([
+                    'id' => $ipAddressId,
+                    'ip_address' => $ip,
+                    'latitude' => null,
+                    'longitude' => null,
+                    'city' => null,
+                    'state' => null,
+                    'country' => null,
+                    'location_accuracy' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-            return ResponseHandler::success('Login successful.', [
-                'token' => 'Bearer ' . $token,
-                'expires_at' => now()->addDays(1),
-                /*'user' => $user*/ // USE PROFILE API
-            ]);
+                DB::table('sessions')->insert([
+                    'id' => $sessionId,
+                    'user_id' => $user->id,
+                    'payload' => 'login',
+                    'ip_address_id' => $ipAddressId,
+                    'user_agent' => $request->userAgent(),
+                    'last_activity' => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Login error', $exception->getMessage());
+                DB::table('user_geolocation')->insert([
+                    'id' => $geoId,
+                    'user_id' => $user->id,
+                    'ip_address_id' => $ipAddressId,
+                    'session_id' => $sessionId,
+                    'event_type' => 'login',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                DB::table('audit_logs')->insert([
+                    'id' => $auditLogId,
+                    'user_id' => $user->id,
+                    'tenant_id' => null,
+                    'action' => 'User login',
+                    'ip_address_id' => $ipAddressId,
+                    'created_at' => now(),
+                ]);
+
+                $user->tokens()->where('name', 'CardifyAPI')->delete();
+                $tokenResult = $user->createToken('CardifyAPI');
+                $plainToken = $tokenResult->plainTextToken;
+
+                $expiresAt = now()->addDays(1);
+                $latest = $user->tokens()->latest()->first();
+                if ($latest) {
+                    $latest->update(['expires_at' => $expiresAt]);
+                }
+
+                return [
+                    'token' => $plainToken,
+                    'expires_at' => $expiresAt,
+                ];
+            });
+
+            return ResponseHandler::success(
+                'Login successful.',
+                $result
+            );
+
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHandler::error($e->getMessage(), [], $e->getCode());
+
+        } catch (\Throwable $e) {
+            return ResponseHandler::serverError(
+                'Login error',
+                ['exception' => $e->getMessage()]
+            );
         }
     }
 
@@ -417,23 +655,19 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         try {
-            // Ensure the user is authenticated
             $user = $request->user();
             if (!$user) {
                 return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
             }
 
-            // Check if the token exists before attempting to delete
             $currentToken = $user->currentAccessToken();
             if (!$currentToken) {
                 return ResponseHandler::error('Invalid or expired token.', [], 400);
             }
 
-            // Revoke the user's current token
             $currentToken->delete();
 
             return ResponseHandler::success('Logout successful.', [], 200);
-
         } catch (\Exception $exception) {
             return ResponseHandler::serverError('Logout error', $exception->getMessage());
         }
@@ -505,28 +739,55 @@ class AuthController extends Controller
     public function profile(Request $request)
     {
         try {
-            if (!$request->user()) {
-                return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
-            }
+            return DB::transaction(function () use ($request) {
+                $user = $request->user();
 
-            $user = $request->user();
+                if (!$user) {
+                    throw new AuthenticationException('Unauthorized. Please login first.');
+                }
 
-            if (in_array($user->status, ['banned', 'restricted', 'suspended'])) {
-                return ResponseHandler::error("Your account is {$user->status}. Contact support.", [], 403);
-            }
+                $blockedStatuses = [
+                    'inactive',   // user explicitly deactivated
+                    'restricted', // limited access
+                    'banned',     // permanently banned
+                    'on-hold',    // temporarily suspended
+                    'suspended',  // another flavor of temporary ban
+                ];
 
-            return ResponseHandler::success('User profile retrieved successfully.', [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'phone_number' => $user->phone_number,
-                'status' => $user->status,
-                'created_at' => $user->created_at,
-                'updated_at' => $user->updated_at
+                if ($user->status === 'pending') {
+                    throw new \InvalidArgumentException(
+                        'Please verify your email before logging in.',
+                        403
+                    );
+                }
+
+                if (in_array($user->status, $blockedStatuses, true)) {
+                    throw new \InvalidArgumentException(
+                        "Your account is {$user->status}. Contact support.",
+                        403
+                    );
+                }
+
+                return ResponseHandler::success('User profile retrieved successfully.', [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone_number' => $user->phone_number,
+                    'status' => $user->status
+                ]);
+            });
+        } catch (AuthenticationException $e) {
+            return ResponseHandler::error($e->getMessage(), [], 401);
+        } catch (AccessDeniedHttpException $e) {
+            return ResponseHandler::error($e->getMessage(), [], 403);
+        } catch (\Throwable $e) {
+            Log::error('Error in profile()', [
+                'message' => $e->getMessage(),
+                'user_id' => optional($request->user())->id,
+                'stack' => $e->getTraceAsString(),
             ]);
 
-        } catch (\Exception $exception) {
-            return ResponseHandler::serverError('Error retrieving profile.', $exception->getMessage());
+            return ResponseHandler::serverError('Error retrieving profile.', $e->getMessage());
         }
     }
 
@@ -616,7 +877,6 @@ class AuthController extends Controller
             return ResponseHandler::serverError('Error retrieving sessions.', $exception->getMessage());
         }
     }
-
 
     /**
      * @OA\Post(

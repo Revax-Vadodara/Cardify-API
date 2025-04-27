@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Helpers\ResponseHandler;
 use Illuminate\Support\Facades\Validator;
@@ -290,62 +291,68 @@ class PermissionController extends Controller
      */
     public function assignPermission(Request $request): JsonResponse
     {
+        $user = $request->user();
+
+        if (!$user) {
+            return ResponseHandler::unauthorized("Unauthorized. Valid authentication required.");
+        }
+
+        if (!$user->isSuperAdmin()) {
+            return ResponseHandler::forbidden("Only Super Admins can perform this action.");
+        }
+
+        $validator = Validator::make($request->all(), [
+            'role_id' => 'required|uuid|exists:roles,id',
+            'permission_id' => 'required|array|min:1',
+            'permission_id.*' => 'required|uuid|exists:permissions,id',
+        ]);
+
+        if ($validator->fails()) {
+            return ResponseHandler::validationError($validator->errors());
+        }
+
         try {
-            $user = $request->user();
-            if (!$user) {
-                return ResponseHandler::forbidden("Unauthorized. Valid authentication required.");
-            }
-
-            if (!$user->isSuperAdmin()) {
-                return ResponseHandler::forbidden("Unauthorized. Only Super Admins can perform this action.");
-            }
-
-            $validator = Validator::make($request->all(), [
-                'role_id' => 'required|uuid|exists:roles,id',
-                'permission_id' => 'required|array|min:1',
-                'permission_id.*' => 'required|uuid|exists:permissions,id',
-            ]);
-
-            if ($validator->fails()) {
-                return ResponseHandler::validationError($validator->errors());
-            }
-
-            $role = Role::find($request->role_id);
-            if (!$role) {
-                return ResponseHandler::notFound("Role not found.");
-            }
-
-            $permissions = \App\Models\Permission::whereIn('id', $request->permission_id)->get();
-            if ($permissions->isEmpty()) {
-                return ResponseHandler::error("No valid permissions found.");
-            }
-
-            $allAlreadyAssigned = true;
-            foreach ($permissions as $permission) {
-                if (!$role->hasPermissionTo($permission)) {
-                    $allAlreadyAssigned = false;
-                    break;
+            return DB::transaction(function () use ($request) {
+                $role = Role::find($request->role_id);
+                if (!$role) {
+                    throw new \InvalidArgumentException("Role not found.");
                 }
-            }
 
-            if ($allAlreadyAssigned) {
-                return ResponseHandler::success("All selected permissions are already assigned to this role.");
-            }
+                $permissions = Permission::whereIn('id', $request->permission_id)->get();
 
-            foreach ($permissions as $permission) {
-                if ($permission->guard_name !== $role->guard_name) {
-                    $permission->guard_name = $role->guard_name;
-                    $permission->save();
+                if ($permissions->isEmpty()) {
+                    throw new \InvalidArgumentException("No valid permissions found.");
                 }
-                if (!$role->hasPermissionTo($permission)) {
-                    $role->givePermissionTo($permission);
-                }
-            }
 
-            return ResponseHandler::success("Permissions assigned successfully.");
-        } catch (\Exception $exception) {
+                $guardMismatch = $permissions->filter(fn($p) => $p->guard_name !== $role->guard_name);
+                if ($guardMismatch->isNotEmpty()) {
+                    $mismatches = $guardMismatch->pluck('name')->all();
+                    throw new \InvalidArgumentException("Guard name mismatch for permissions: " . implode(', ', $mismatches));
+                }
+
+                $alreadyAssigned = [];
+                $newlyAssigned = [];
+
+                foreach ($permissions as $permission) {
+                    if ($role->hasPermissionTo($permission)) {
+                        $alreadyAssigned[] = $permission->name;
+                    } else {
+                        $role->givePermissionTo($permission);
+                        $newlyAssigned[] = $permission->name;
+                    }
+                }
+
+                return ResponseHandler::success("Permissions assignment complete.", [
+                    'role_id' => $role->id,
+                    'newly_assigned' => $newlyAssigned,
+                    'already_assigned' => $alreadyAssigned
+                ]);
+            }, 3); // 3 retry attempts
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHandler::error($e->getMessage());
+        } catch (\Throwable $e) {
             return ResponseHandler::serverError("Failed to assign permissions.", [
-                'exception' => $exception->getMessage()
+                'exception' => $e->getMessage()
             ]);
         }
     }
@@ -424,7 +431,7 @@ class PermissionController extends Controller
             }
 
             $validator = Validator::make($request->all(), [
-                'role_id'       => 'required|uuid|exists:roles,id',
+                'role_id' => 'required|uuid|exists:roles,id',
                 'permission_id' => 'required|array|min:1',
                 'permission_id.*' => 'required|uuid|exists:permissions,id',
             ]);
@@ -459,7 +466,7 @@ class PermissionController extends Controller
 
             return ResponseHandler::success("Permissions revoked successfully.");
 
-        }catch (\Exception $exception){
+        } catch (\Exception $exception) {
             return ResponseHandler::serverError("Failed to revoke permission.", [
                 'exception' => $exception->getMessage()
             ]);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SubscriptionStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -29,7 +30,12 @@ class Subscription extends Model
         'tenant_id'
     ];
 
+    protected $attributes = [
+        'auto_renew' => true,
+    ];
+
     protected $casts = [
+        'status' => SubscriptionStatus::class,
         'start_date'    => 'date',
         'end_date'      => 'date',
         'renewal_date'  => 'date',
@@ -73,4 +79,20 @@ class Subscription extends Model
     {
         return $this->belongsTo(Payment::class, 'payment_id', 'id');
     }
+
+    public function isActive(): bool
+    {
+        return $this->status === SubscriptionStatus::ACTIVE;
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === SubscriptionStatus::PENDING;
+    }
+
+    public function isCanceled(): bool
+    {
+        return $this->status === SubscriptionStatus::CANCELED;
+    }
+
 }
