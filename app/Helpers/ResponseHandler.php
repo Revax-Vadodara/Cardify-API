@@ -6,84 +6,58 @@ use Illuminate\Http\JsonResponse;
 
 class ResponseHandler
 {
-    /**
-     * Success response format.
-     */
-    public static function success($message, $data = [], $statusCode = 200): JsonResponse
+    private static function buildResponse(bool $success, string $message, $payload, int $statusCode, array $meta = []): JsonResponse
     {
-        return response()->json([
-            'success' => true,
+        $body = [
+            'success' => $success,
             'message' => $message,
-            'data' => $data
-        ], $statusCode);
+        ];
+
+        if ($success) {
+            $body['data'] = $payload;
+        } else {
+            $body['errors'] = $payload;
+        }
+
+        if (!empty($meta)) {
+            $body['meta'] = $meta;
+        }
+
+        return new JsonResponse($body, $statusCode);
     }
 
-    /**
-     * Error response format.
-     */
-    public static function error($message, $errors = [], $statusCode = 400): JsonResponse
+    public static function success($message, $data = [], $statusCode = 200, array $meta = []): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => $message,
-            'errors' => $errors
-        ], $statusCode);
+        return self::buildResponse(true, $message, $data, $statusCode, $meta);
     }
 
-    /**
-     * Validation error format.
-     */
+    public static function error($message, $errors = [], $statusCode = 400, array $meta = []): JsonResponse
+    {
+        return self::buildResponse(false, $message, $errors, $statusCode, $meta);
+    }
+
     public static function validationError($errors): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => 'Validation Error',
-            'errors' => $errors
-        ], 422);
+        return self::error('Validation Error', $errors, 422);
     }
 
-    /**
-     * Unauthorized access response.
-     */
     public static function unauthorized($message = "Unauthorized"): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => $message
-        ], 401);
+        return self::error($message, [], 401);
     }
 
-    /**
-     * Forbidden access response.
-     */
     public static function forbidden($message = "Forbidden"): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => $message
-        ], 403);
+        return self::error($message, [], 403);
     }
 
-    /**
-     * Not Found response.
-     */
     public static function notFound($message = "Resource not found"): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => $message
-        ], 404);
+        return self::error($message, [], 404);
     }
 
-    /**
-     * Server error response.
-     */
     public static function serverError($message = "Something went wrong", $errors = []): JsonResponse
     {
-        return response()->json([
-            'success' => false,
-            'message' => $message,
-            'errors' => $errors
-        ], 500);
+        return self::error($message, $errors, 500);
     }
 }

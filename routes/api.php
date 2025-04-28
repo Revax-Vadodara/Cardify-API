@@ -101,3 +101,7 @@ Route::prefix("/plans")->middleware(['auth:sanctum'])->group(function () {
     Route::post('/delete', [PlanController::class, 'deletePlan']);
     Route::post('/restore', [PlanController::class, 'restorePlan']);
 });
+
+/**
+ * Cards Routes
+ */

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\ResponseHandler;
+use App\Jobs\SendOtpEmail;
 use App\Mail\OtpMail;
 use App\Models\UserGeolocation;
 use Illuminate\Auth\AuthenticationException;
@@ -185,7 +186,7 @@ class AuthController extends Controller
                 ]);
             });
 
-            Mail::to($request->email)->queue(new OtpMail($otp));
+            dispatch(new SendOtpEmail($request->email, $otp));
 
             return ResponseHandler::success(
                 'User registered successfully. Please verify your email.',
