@@ -5,12 +5,10 @@ namespace App\Http\Controllers;
 use App\Helpers\ResponseHandler;
 use App\Jobs\SendOtpEmail;
 use App\Mail\OtpMail;
-use App\Models\UserGeolocation;
+use App\Models\User;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
-use App\Models\User;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -230,13 +228,12 @@ class AuthController extends Controller
                 $user = User::where('email', $data['email'])
                     ->lockForUpdate()
                     ->first();
+                if ($user->email_verified_at) {
+                    throw new \InvalidArgumentException('Email already verified.', 400);
+                }
 
                 if (!$user || (int)$user->otp !== (int)$data['otp']) {
                     throw new \InvalidArgumentException('Invalid OTP or Email', 400);
-                }
-
-                if ($user->email_verified_at) {
-                    throw new \InvalidArgumentException('Email already verified.', 400);
                 }
 
                 if (now()->greaterThan($user->otp_expires_at)) {
@@ -258,12 +255,22 @@ class AuthController extends Controller
 
             return ResponseHandler::success(
                 'Email verified successfully.',
-                ['user' => $user]
+                [
+                    'user' => [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'email_verified_at' => $user->email_verified_at,
+                    ]
+                ]
             );
 
         } catch (\InvalidArgumentException $e) {
-            return ResponseHandler::error($e->getMessage(), [], $e->getCode());
-
+            return ResponseHandler::error(
+                $e->getMessage(),
+                [],
+                $e->getCode() ?: 400
+            );
         } catch (\Throwable $e) {
             return ResponseHandler::serverError(
                 'Verification error',
@@ -864,10 +871,8 @@ class AuthController extends Controller
                 return ResponseHandler::error('Unauthorized. Please login first.', [], 401);
             }
 
-            // Fetch all active tokens (sessions) for the authenticated user
             $sessions = $user->tokens()->get(['id', 'name', 'created_at', 'expires_at']);
 
-            // If no sessions exist, return a 204 response (No Content)
             if ($sessions->isEmpty()) {
                 return ResponseHandler::success('No active sessions found.', ['sessions' => []], 204);
             }
