@@ -1,13 +1,18 @@
 <?php
 
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CardAnalyticsController;
+use App\Http\Controllers\CardController;
+use App\Http\Controllers\CardSharingController;
+use App\Http\Controllers\CardVersionController;
+use App\Http\Controllers\FeatureController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\TenantController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\FeatureController;
 
 /**
  * @OA\OpenApi(
@@ -100,4 +105,42 @@ Route::prefix("/plans")->middleware(['auth:sanctum'])->group(function () {
     Route::post('/update', [PlanController::class, 'updatePlan']);
     Route::post('/delete', [PlanController::class, 'deletePlan']);
     Route::post('/restore', [PlanController::class, 'restorePlan']);
+});
+
+/**
+ * Cards Routes
+ */
+Route::prefix('cards')->middleware(['auth:sanctum'])->group(function () {
+    Route::post('/create', [CardController::class, 'create']);
+    Route::post('/update', [CardController::class, 'update']);
+    Route::post('/delete', [CardController::class, 'delete']);
+    Route::get('/{id}', [CardController::class, 'show']);
+    Route::get('/', [CardController::class, 'index']);
+    Route::post('/share', [CardSharingController::class, 'share']);
+    Route::get('/public/{id}', [CardController::class, 'showPublic']);
+    Route::post('/qrcode/generate', [CardController::class, 'generateQrCode']);
+    Route::get('/qrcode/{id}', [CardController::class, 'getQrCode']);
+    Route::post('/customize', [CardController::class, 'customize']);
+    Route::post('/versioning/enable', [CardVersionController::class, 'enableVersioning']);
+    Route::get('/versioning/{id}', [CardVersionController::class, 'getVersionHistory']);
+    Route::post('/revert', [CardVersionController::class, 'revert']);
+    Route::post('/autosync/enable', [CardController::class, 'enableAutoSync']);
+    Route::get('/autosync/status', [CardController::class, 'autoSyncStatus']);
+    Route::post('/analytics/track', [CardAnalyticsController::class, 'track']);
+    Route::get('/analytics/{id}', [CardAnalyticsController::class, 'getAnalytics']);
+    Route::post('/duplicate', [CardController::class, 'duplicate']);
+    Route::post('/merge', [CardController::class, 'merge']);
+    Route::post('/archive', [CardController::class, 'archive']);
+    Route::get('/archived', [CardController::class, 'archived']);
+    Route::post('/restore', [CardController::class, 'restore']);
+});
+
+Route::middleware('auth:sanctum')->prefix('templates')->group(function () {
+    Route::get('/', [TemplateController::class, 'index']);
+    Route::get('/{template_id}', [TemplateController::class, 'show']);
+    Route::post('/create', [TemplateController::class, 'store']);
+    Route::post('/{template_id}/update', [TemplateController::class, 'update']);
+    Route::post('/{template_id}/delete', [TemplateController::class, 'destroy']);
+    Route::post('/{template_id}/restore', [TemplateController::class, 'restore']);
+    Route::post('/{template_id}/force-delete', [TemplateController::class, 'forceDelete']);
 });
