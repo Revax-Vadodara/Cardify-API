@@ -139,8 +139,8 @@ Route::middleware('auth:sanctum')->prefix('templates')->group(function () {
     Route::get('/', [TemplateController::class, 'index']);
     Route::get('/{template_id}', [TemplateController::class, 'show']);
     Route::post('/create', [TemplateController::class, 'store']);
-    Route::post('/{template_id}/update', [TemplateController::class, 'update']);
-    Route::post('/{template_id}/delete', [TemplateController::class, 'destroy']);
-    Route::post('/{template_id}/restore', [TemplateController::class, 'restore']);
-    Route::post('/{template_id}/force-delete', [TemplateController::class, 'forceDelete']);
+    Route::post('/update', [TemplateController::class, 'update']);
+    Route::post('/delete', [TemplateController::class, 'destroy']);
+    Route::post('/restore', [TemplateController::class, 'restore']);
+    Route::post('/force-delete', [TemplateController::class, 'forceDelete']);
 });
