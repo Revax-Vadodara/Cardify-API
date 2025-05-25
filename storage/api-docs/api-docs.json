@@ -1626,13 +1626,14 @@
                 }
             }
         },
-        "/api/cards/create": {
+        "/cards/create": {
             "post": {
                 "tags": [
                     "Cards"
                 ],
-                "summary": "Create a digital business card",
-                "operationId": "579d187201b989901529d1a8fe77790a",
+                "summary": "Create a new digital business card",
+                "description": "Creates a digital card for the authenticated user, storing any dynamic custom data (e.g. social links, services).",
+                "operationId": "43878e7099d3fbdeb5a979d1a47f6841",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -1646,9 +1647,10 @@
                                     "template_id": {
                                         "type": "string",
                                         "format": "uuid",
-                                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                                        "example": "ed662a64-6679-47dd-b238-2754665b36e7"
                                     },
                                     "custom_data": {
+                                        "description": "An array of user-defined key/value pairs",
                                         "type": "array",
                                         "items": {
                                             "properties": {
@@ -1672,13 +1674,411 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Card created successfully"
+                        "description": "Card successfully created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Card successfully created"
+                                        },
+                                        "data": {
+                                            "properties": {
+                                                "user": {
+                                                    "properties": {
+                                                        "id": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "example": "8ce7e6a7-395f-46cf-b41a-c79c3a335d1f"
+                                                        },
+                                                        "name": {
+                                                            "type": "string",
+                                                            "example": "Alok Rathava"
+                                                        },
+                                                        "tenant": {
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "example": "550e8400-e29b-41d4-a716-446655440000"
+                                                                },
+                                                                "name": {
+                                                                    "type": "string",
+                                                                    "example": "Acme Corporation"
+                                                                },
+                                                                "domain": {
+                                                                    "type": "string",
+                                                                    "example": "acme.com"
+                                                                }
+                                                            },
+                                                            "type": "object",
+                                                            "nullable": true
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "card": {
+                                                    "properties": {
+                                                        "card_id": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "example": "43590ed8-3785-4356-b3be-f61807cc71dd"
+                                                        },
+                                                        "user_id": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "example": "8ce7e6a7-395f-46cf-b41a-c79c3a335d1f"
+                                                        },
+                                                        "template_id": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "example": "ed662a64-6679-47dd-b238-2754665b36e7"
+                                                        },
+                                                        "custom_data": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "label": {
+                                                                        "type": "string",
+                                                                        "example": "LinkedIn"
+                                                                    },
+                                                                    "value": {
+                                                                        "type": "string",
+                                                                        "example": "https://linkedin.com/in/you"
+                                                                    }
+                                                                },
+                                                                "type": "object"
+                                                            }
+                                                        },
+                                                        "created_at": {
+                                                            "type": "string",
+                                                            "format": "date-time",
+                                                            "example": "2025-05-11T13:19:07Z"
+                                                        },
+                                                        "updated_at": {
+                                                            "type": "string",
+                                                            "format": "date-time",
+                                                            "example": "2025-05-11T13:19:07Z"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Validation Error"
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Server Error"
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/cards/update": {
+            "post": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "Update an existing digital business card",
+                "description": "Allows the owner to modify the card’s template or custom JSON data.",
+                "operationId": "a3dadad6652bf2f4e1c4302d8134421c",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "card_id"
+                                ],
+                                "properties": {
+                                    "card_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "43590ed8-3785-4356-b3be-f61807cc71dd"
+                                    },
+                                    "template_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "ed662a64-6679-47dd-b238-2754665b36e7",
+                                        "nullable": true
+                                    },
+                                    "custom_data": {
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "label": {
+                                                    "type": "string",
+                                                    "example": "Twitter"
+                                                },
+                                                "value": {
+                                                    "type": "string",
+                                                    "example": "https://twitter.com/you"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Card updated successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Card updated successfully"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/DigitalCard"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Forbidden — not your card"
                     },
                     "422": {
                         "description": "Validation Error"
                     },
+                    "404": {
+                        "description": "Card not found"
+                    },
+                    "500": {
+                        "description": "Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/cards/{id}": {
+            "get": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "Retrieve a specific digital business card (with template)",
+                "description": "Fetches the authenticated user’s own card by its UUID, including the template data.",
+                "operationId": "af26c5e68f333f1dfadd1bfa227eb617",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Card UUID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "3a07f425-4896-407e-b90c-4af55c2c56a4"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Card successfully retrieved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Card retrieved"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/DigitalCard"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Forbidden — not your card"
+                    },
+                    "404": {
+                        "description": "Card not found"
+                    },
+                    "500": {
+                        "description": "Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/cards/mine": {
+            "get": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "List all cards created by the authenticated user (with template)",
+                "operationId": "52c96061b1d8dd2b830df719867b301b",
+                "responses": {
+                    "200": {
+                        "description": "A list of your cards with nested template",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Your cards"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/DigitalCard"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/cards": {
+            "get": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "List all cards for the authenticated user",
+                "description": "Returns all digital cards created by the current user, including each card’s template data.",
+                "operationId": "e1710b39810207a38a8d9fa5d8ed4407",
+                "responses": {
+                    "200": {
+                        "description": "Your cards",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Your cards"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/DigitalCard"
+                                            }
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Server Error"
                     }
                 },
                 "security": [
@@ -5889,6 +6289,616 @@
                 ]
             }
         },
+        "/api/templates": {
+            "get": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "List & filter templates",
+                "operationId": "listTemplates",
+                "parameters": [
+                    {
+                        "name": "business_type",
+                        "in": "query",
+                        "description": "Filter by business type",
+                        "schema": {
+                            "type": "string",
+                            "example": "Consulting"
+                        }
+                    },
+                    {
+                        "name": "template_type",
+                        "in": "query",
+                        "description": "Filter by template type",
+                        "schema": {
+                            "type": "string",
+                            "example": "one_pager"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Page number",
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Items per page",
+                        "schema": {
+                            "type": "integer",
+                            "example": 15
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List of templates",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Templates retrieved successfully"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Template"
+                                            }
+                                        },
+                                        "meta": {
+                                            "properties": {
+                                                "current_page": {
+                                                    "type": "integer",
+                                                    "example": 1
+                                                },
+                                                "last_page": {
+                                                    "type": "integer",
+                                                    "example": 3
+                                                },
+                                                "per_page": {
+                                                    "type": "integer",
+                                                    "example": 15
+                                                },
+                                                "total": {
+                                                    "type": "integer",
+                                                    "example": 45
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/api/templates/{template_id}": {
+            "get": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "Fetch one template",
+                "operationId": "getTemplate",
+                "parameters": [
+                    {
+                        "name": "template_id",
+                        "in": "path",
+                        "description": "UUID of the template to fetch",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Template details",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template details"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Template"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/templates/update": {
+            "post": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "Update an existing template",
+                "description": "Update the properties of an existing template identified by its UUID.",
+                "operationId": "9d16a0e4075daa2c69e4a96d115fbc71",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "template_id",
+                                    "template_name",
+                                    "business_type",
+                                    "design"
+                                ],
+                                "properties": {
+                                    "template_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                                    },
+                                    "template_name": {
+                                        "type": "string",
+                                        "example": "Modern CV Pro"
+                                    },
+                                    "business_type": {
+                                        "type": "string",
+                                        "example": "Consulting"
+                                    },
+                                    "design": {
+                                        "description": "Design JSON blob",
+                                        "type": "object",
+                                        "example": {
+                                            "colors": {
+                                                "primary": "#0055AA",
+                                                "secondary": "#EEEEEE"
+                                            },
+                                            "fonts": {
+                                                "heading": {
+                                                    "family": "Montserrat",
+                                                    "size": "32px"
+                                                },
+                                                "body": {
+                                                    "family": "Open Sans",
+                                                    "size": "16px"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "template_type": {
+                                        "type": "string",
+                                        "example": "one_pager"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Template updated successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template updated successfully"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Template"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "You must be logged in to update a template"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Validation Error"
+                                        },
+                                        "errors": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Template not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template not found"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to update template"
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/templates/delete": {
+            "post": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "Soft‐delete a template",
+                "description": "Marks the specified template (and its dependent cards/websites) as deleted.",
+                "operationId": "c73e281dd5ef30104d8a322ae35dfa9f",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "template_id"
+                                ],
+                                "properties": {
+                                    "template_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Template deleted successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template deleted successfully"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "You must be logged in to delete a template"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Template not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template not found"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to delete template"
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/templates/restore": {
+            "post": {
+                "tags": [
+                    "Templates"
+                ],
+                "summary": "Restore a soft-deleted template",
+                "description": "Restores the specified soft-deleted template along with its dependent cards and websites.",
+                "operationId": "8688ca20cc97fa41549e78c4b32fc1e9",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "template_id"
+                                ],
+                                "properties": {
+                                    "template_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Template restored successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template restored successfully"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/Template"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "You must be logged in to restore a template"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Template not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Template not found"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Server Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": false
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Failed to restore template"
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/tenants/create": {
             "post": {
                 "tags": [
@@ -6757,6 +7767,101 @@
     },
     "components": {
         "schemas": {
+            "Error": {
+                "title": "Error response",
+                "description": "Standard error response format",
+                "properties": {
+                    "success": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Validation Error"
+                    },
+                    "errors": {
+                        "description": "Field-specific error messages",
+                        "type": "object",
+                        "additionalProperties": {
+                            "schema": "SwaggerError",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "meta": {
+                        "description": "Optional metadata",
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
+            "SwaggerError": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                }
+            },
+            "DigitalCard": {
+                "title": "DigitalCard",
+                "description": "A user’s digital business card",
+                "properties": {
+                    "card_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "43590ed8-3785-4356-b3be-f61807cc71dd"
+                    },
+                    "user_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "8ce7e6a7-395f-46cf-b41a-c79c3a335d1f"
+                    },
+                    "template_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "ed662a64-6679-47dd-b238-2754665b36e7"
+                    },
+                    "custom_data": {
+                        "description": "Custom JSON payload defined by the user",
+                        "type": "array",
+                        "items": {
+                            "properties": {
+                                "label": {
+                                    "type": "string",
+                                    "example": "LinkedIn"
+                                },
+                                "value": {
+                                    "type": "string",
+                                    "example": "https://linkedin.com/in/you"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "is_reported": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2025-05-11T13:19:07Z"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2025-05-11T13:19:07Z"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": null,
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
             "Invoice": {
                 "title": "Invoice",
                 "description": "Invoice model schema",

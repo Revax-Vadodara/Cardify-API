@@ -114,6 +114,7 @@ Route::prefix('cards')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [CardController::class, 'create']);
     Route::post('/update', [CardController::class, 'update']);
     Route::post('/delete', [CardController::class, 'delete']);
+    Route::get('/mine', [CardController::class, 'mine']);
     Route::get('/{id}', [CardController::class, 'show']);
     Route::get('/', [CardController::class, 'index']);
     Route::post('/share', [CardSharingController::class, 'share']);
@@ -139,8 +140,7 @@ Route::middleware('auth:sanctum')->prefix('templates')->group(function () {
     Route::get('/', [TemplateController::class, 'index']);
     Route::get('/{template_id}', [TemplateController::class, 'show']);
     Route::post('/create', [TemplateController::class, 'store']);
-    Route::post('/{template_id}/update', [TemplateController::class, 'update']);
-    Route::post('/{template_id}/delete', [TemplateController::class, 'destroy']);
-    Route::post('/{template_id}/restore', [TemplateController::class, 'restore']);
-    Route::post('/{template_id}/force-delete', [TemplateController::class, 'forceDelete']);
+    Route::post('/update', [TemplateController::class, 'update']);
+    Route::post('/delete', [TemplateController::class, 'destroy']);
+    Route::post('/restore', [TemplateController::class, 'restore']);
 });
