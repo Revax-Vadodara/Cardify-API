@@ -465,4 +465,211 @@ class TemplateController
         }
     }
 
+    /**
+     * @OA\Post(
+     *     path="/templates/delete",
+     *     tags={"Templates"},
+     *     security={{"sanctum":{}}},
+     *     summary="Soft‐delete a template",
+     *     description="Marks the specified template (and its dependent cards/websites) as deleted.",
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"template_id"},
+     *             @OA\Property(
+     *                 property="template_id",
+     *                 type="string",
+     *                 format="uuid",
+     *                 example="550e8400-e29b-41d4-a716-446655440000"
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Template deleted successfully",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Template deleted successfully")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="You must be logged in to delete a template")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=404,
+     *         description="Template not found",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Template not found")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server Error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to delete template"),
+     *             @OA\Property(property="meta", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function destroy(Request $request)
+    {
+        $user = $request->user();
+        if (! $user) {
+            return ResponseHandler::unauthorized(
+                'You must be logged in to delete a template'
+            );
+        }
+
+        $validator = Validator::make($request->all(), [
+            'template_id' => 'required|uuid|exists:templates,template_id',
+        ]);
+
+        if ($validator->fails()) {
+            return ResponseHandler::validationError($validator->errors());
+        }
+
+        try {
+            DB::beginTransaction();
+
+            $template = Template::where('template_id', $request->input('template_id'))
+                ->firstOrFail();
+
+            $template->delete(); // soft-delete + cascades via your model boot()
+
+            DB::commit();
+
+            return ResponseHandler::success(
+                'Template deleted successfully'
+            );
+
+        } catch (ModelNotFoundException $e) {
+            DB::rollBack();
+            return ResponseHandler::notFound('Template not found');
+
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ResponseHandler::serverError(
+                'Failed to delete template',
+                [
+                    'message'   => $e->getMessage(),
+                    'line'      => $e->getLine(),
+                    'exception' => get_class($e),
+                ]
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/templates/restore",
+     *     tags={"Templates"},
+     *     security={{"sanctum":{}}},
+     *     summary="Restore a soft-deleted template",
+     *     description="Restores the specified soft-deleted template along with its dependent cards and websites.",
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"template_id"},
+     *             @OA\Property(
+     *                 property="template_id",
+     *                 type="string",
+     *                 format="uuid",
+     *                 example="550e8400-e29b-41d4-a716-446655440000"
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Template restored successfully",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Template restored successfully"),
+     *             @OA\Property(property="data", ref="#/components/schemas/Template")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=401,
+     *         description="Unauthorized",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="You must be logged in to restore a template")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=404,
+     *         description="Template not found",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Template not found")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=500,
+     *         description="Server Error",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=false),
+     *             @OA\Property(property="message", type="string", example="Failed to restore template"),
+     *             @OA\Property(property="meta", type="object")
+     *         )
+     *     )
+     * )
+     */
+    public function restore(Request $request)
+    {
+
+        $user = $request->user();
+        if (! $user) {
+            return ResponseHandler::unauthorized(
+                'You must be logged in to restore a template'
+            );
+        }
+
+        $validator = Validator::make($request->all(), [
+            'template_id' => 'required|uuid|exists:templates,template_id',
+        ]);
+        if ($validator->fails()) {
+            return ResponseHandler::validationError($validator->errors());
+        }
+
+        try {
+            DB::beginTransaction();
+
+            $template = Template::withTrashed()
+                ->where('template_id', $request->input('template_id'))
+                ->firstOrFail();
+
+            $template->restore();
+
+            DB::commit();
+            return ResponseHandler::success(
+                'Template restored successfully',
+                $template
+            );
+
+        } catch (ModelNotFoundException $e) {
+            DB::rollBack();
+            return ResponseHandler::notFound('Template not found');
+
+        } catch (Throwable $e) {
+            DB::rollBack();
+            return ResponseHandler::serverError(
+                'Failed to restore template',
+                [
+                    'message'   => $e->getMessage(),
+                    'line'      => $e->getLine(),
+                    'exception' => get_class($e),
+                ]
+            );
+        }
+    }
+
+
 }

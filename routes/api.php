@@ -142,5 +142,4 @@ Route::middleware('auth:sanctum')->prefix('templates')->group(function () {
     Route::post('/update', [TemplateController::class, 'update']);
     Route::post('/delete', [TemplateController::class, 'destroy']);
     Route::post('/restore', [TemplateController::class, 'restore']);
-    Route::post('/force-delete', [TemplateController::class, 'forceDelete']);
 });
