@@ -6,6 +6,65 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
+/**
+ * @OA\Schema(
+ *   schema="DigitalCard",
+ *   title="DigitalCard",
+ *   description="A user’s digital business card",
+ *   @OA\Property(
+ *     property="card_id",
+ *     type="string",
+ *     format="uuid",
+ *     example="43590ed8-3785-4356-b3be-f61807cc71dd"
+ *   ),
+ *   @OA\Property(
+ *     property="user_id",
+ *     type="string",
+ *     format="uuid",
+ *     example="8ce7e6a7-395f-46cf-b41a-c79c3a335d1f"
+ *   ),
+ *   @OA\Property(
+ *     property="template_id",
+ *     type="string",
+ *     format="uuid",
+ *     example="ed662a64-6679-47dd-b238-2754665b36e7"
+ *   ),
+ *   @OA\Property(
+ *     property="custom_data",
+ *     type="array",
+ *     description="Custom JSON payload defined by the user",
+ *     @OA\Items(
+ *       type="object",
+ *       @OA\Property(property="label", type="string", example="LinkedIn"),
+ *       @OA\Property(property="value", type="string", example="https://linkedin.com/in/you")
+ *     )
+ *   ),
+ *   @OA\Property(
+ *     property="is_reported",
+ *     type="boolean",
+ *     example=false
+ *   ),
+ *   @OA\Property(
+ *     property="created_at",
+ *     type="string",
+ *     format="date-time",
+ *     example="2025-05-11T13:19:07Z"
+ *   ),
+ *   @OA\Property(
+ *     property="updated_at",
+ *     type="string",
+ *     format="date-time",
+ *     example="2025-05-11T13:19:07Z"
+ *   ),
+ *   @OA\Property(
+ *     property="deleted_at",
+ *     type="string",
+ *     format="date-time",
+ *     nullable=true,
+ *     example=null
+ *   )
+ * )
+ */
 class DigitalCard extends Model
 {
     use SoftDeletes;
