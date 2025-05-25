@@ -114,6 +114,7 @@ Route::prefix('cards')->middleware(['auth:sanctum'])->group(function () {
     Route::post('/create', [CardController::class, 'create']);
     Route::post('/update', [CardController::class, 'update']);
     Route::post('/delete', [CardController::class, 'delete']);
+    Route::get('/mine', [CardController::class, 'mine']);
     Route::get('/{id}', [CardController::class, 'show']);
     Route::get('/', [CardController::class, 'index']);
     Route::post('/share', [CardSharingController::class, 'share']);
