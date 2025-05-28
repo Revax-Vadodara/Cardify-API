@@ -152,9 +152,9 @@ Route::prefix('cards')->group(function () {
         Route::get('{id}', [CardController::class, 'show']);
         Route::get('', [CardController::class, 'index']);
         Route::post('share', [CardSharingController::class, 'share']);
-        Route::post('qrcode/generate', [CardController::class, 'generateQrCode']);
-        Route::get('qrcode/{id}', [CardController::class, 'getQrCode']);
-        Route::post('customize', [CardController::class, 'customize']);
+        Route::post('qrcode/generate', [CardController::class, 'generateQrCode']); /**/
+        Route::get('qrcode/{id}', [CardController::class, 'getQrCode']); /**/
+        Route::post('customize', [CardController::class, 'customize']); /**/
         Route::post('versioning/enable', [CardVersionController::class, 'enableVersioning']);
         Route::get('versioning/{id}', [CardVersionController::class, 'getVersionHistory']);
         Route::post('revert', [CardVersionController::class, 'revert']);

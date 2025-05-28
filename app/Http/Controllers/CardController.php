@@ -441,14 +441,14 @@ class CardController extends Controller
      *         in="path",
      *         required=true,
      *         description="The UUID of the card",
-     *         @OA\Schema(type="string", format="uuid", example="3a07f425-4896-407e-b90c-4af55c2c56a4")
+     *         @OA\Schema(type="string", format="uuid")
      *     ),
      *     @OA\Parameter(
      *         name="share",
      *         in="query",
      *         required=true,
      *         description="The sharing_id token",
-     *         @OA\Schema(type="string", format="uuid", example="618d29fd-78cd-4ebc-be83-21efe49a6ae4")
+     *         @OA\Schema(type="string", format="uuid")
      *     ),
      *     @OA\Response(
      *         response=200,
@@ -458,15 +458,11 @@ class CardController extends Controller
      *             @OA\Property(property="message", type="string", example="Public card retrieved"),
      *             @OA\Property(property="data", ref="#/components/schemas/DigitalCard")
      *         )
-     *     ),
-     *     @OA\Response(response=400, description="Validation Error"),
-     *     @OA\Response(response=404, description="Share link not found or inactive"),
-     *     @OA\Response(response=500, description="Server Error")
+     *     )
      * )
      */
     public function showPublic(Request $request, string $card_id)
     {
-        // Validate path + query
         $validator = Validator::make(
             ['card_id' => $card_id, 'share' => $request->query('share')],
             [
@@ -479,14 +475,16 @@ class CardController extends Controller
         }
 
         try {
-            // Ensure the share record exists and is active
             CardSharing::where('sharing_id', $request->query('share'))
                 ->where('card_id', $card_id)
                 ->where('is_active', true)
                 ->firstOrFail();
 
-            // Load and return the card (with template)
-            $card = DigitalCard::with('template')->findOrFail($card_id);
+            $card = DigitalCard::with([
+                'template',
+                'user.tenant'
+            ])
+                ->findOrFail($card_id);
 
             return ResponseHandler::success('Public card retrieved', $card);
 

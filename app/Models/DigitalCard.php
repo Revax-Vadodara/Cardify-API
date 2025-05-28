@@ -157,6 +157,11 @@ class DigitalCard extends Model
         return $this->hasMany(Website::class, 'card_id', 'card_id');
     }
 
+    public function mediaAssets()
+    {
+        return $this->hasMany(MediaAsset::class, 'card_id','card_id');
+    }
+
     /** Directory / listings */
     public function directoryListings()
     {

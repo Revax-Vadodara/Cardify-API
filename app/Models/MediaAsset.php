@@ -26,6 +26,7 @@ class MediaAsset extends Model
         'media_id',
         'user_id',
         'website_id',
+        'card_id',
         'asset_type',
         'file_path',
         'base64_data',
@@ -67,6 +68,11 @@ class MediaAsset extends Model
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id', 'id');
+    }
+
+    public function card()
+    {
+        return $this->belongsTo(DigitalCard::class, 'card_id', 'card_id');
     }
 
     /** The website this asset belongs to */

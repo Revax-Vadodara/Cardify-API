@@ -2104,8 +2104,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "format": "uuid",
-                            "example": "3a07f425-4896-407e-b90c-4af55c2c56a4"
+                            "format": "uuid"
                         }
                     },
                     {
@@ -2115,8 +2114,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "format": "uuid",
-                            "example": "618d29fd-78cd-4ebc-be83-21efe49a6ae4"
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -2143,15 +2141,6 @@
                                 }
                             }
                         }
-                    },
-                    "400": {
-                        "description": "Validation Error"
-                    },
-                    "404": {
-                        "description": "Share link not found or inactive"
-                    },
-                    "500": {
-                        "description": "Server Error"
                     }
                 }
             }
