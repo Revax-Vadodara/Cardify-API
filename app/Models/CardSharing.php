@@ -6,6 +6,60 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
+/**
+ * @OA\Schema(
+ *   schema="CardSharing",
+ *   title="CardSharing",
+ *   description="A shareable link record for a digital card",
+ *   @OA\Property(
+ *     property="sharing_id",
+ *     type="string",
+ *     format="uuid",
+ *     example="550e8400-e29b-41d4-a716-446655440000"
+ *   ),
+ *   @OA\Property(
+ *     property="card_id",
+ *     type="string",
+ *     format="uuid",
+ *     example="43590ed8-3785-4356-b3be-f61807cc71dd"
+ *   ),
+ *   @OA\Property(
+ *     property="share_link",
+ *     type="string",
+ *     format="url",
+ *     example="https://app.example.com/cards/public/43590ed8-3785-4356-b3be-f61807cc71dd?share=550e8400-e29b-41d4-a716-446655440000"
+ *   ),
+ *   @OA\Property(
+ *     property="shared_via",
+ *     type="string",
+ *     example="email"
+ *   ),
+ *   @OA\Property(
+ *     property="is_active",
+ *     type="boolean",
+ *     example=true
+ *   ),
+ *   @OA\Property(
+ *     property="created_at",
+ *     type="string",
+ *     format="date-time",
+ *     example="2025-05-11T13:19:07Z"
+ *   ),
+ *   @OA\Property(
+ *     property="updated_at",
+ *     type="string",
+ *     format="date-time",
+ *     example="2025-05-11T13:19:07Z"
+ *   ),
+ *   @OA\Property(
+ *     property="deleted_at",
+ *     type="string",
+ *     format="date-time",
+ *     nullable=true,
+ *     example=null
+ *   )
+ * )
+ */
 class CardSharing extends Model
 {
     use SoftDeletes;

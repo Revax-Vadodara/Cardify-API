@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Helpers\ResponseHandler;
+use App\Models\CardSharing;
 use App\Models\DigitalCard;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -425,6 +426,74 @@ class CardController extends Controller
                     'message' => $e->getMessage(),
                     'line'    => $e->getLine(),
                 ]
+            );
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/api/cards/public/{card_id}",
+     *     tags={"Cards"},
+     *     summary="View a shared card publicly",
+     *     description="Fetches a card by its UUID and share token, if that share link is active.",
+     *     @OA\Parameter(
+     *         name="card_id",
+     *         in="path",
+     *         required=true,
+     *         description="The UUID of the card",
+     *         @OA\Schema(type="string", format="uuid")
+     *     ),
+     *     @OA\Parameter(
+     *         name="share",
+     *         in="query",
+     *         required=true,
+     *         description="The sharing_id token",
+     *         @OA\Schema(type="string", format="uuid")
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Public card retrieved",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Public card retrieved"),
+     *             @OA\Property(property="data", ref="#/components/schemas/DigitalCard")
+     *         )
+     *     )
+     * )
+     */
+    public function showPublic(Request $request, string $card_id)
+    {
+        $validator = Validator::make(
+            ['card_id' => $card_id, 'share' => $request->query('share')],
+            [
+                'card_id' => 'required|uuid|exists:digital_cards,card_id',
+                'share'   => 'required|uuid',
+            ]
+        );
+        if ($validator->fails()) {
+            return ResponseHandler::validationError($validator->errors());
+        }
+
+        try {
+            CardSharing::where('sharing_id', $request->query('share'))
+                ->where('card_id', $card_id)
+                ->where('is_active', true)
+                ->firstOrFail();
+
+            $card = DigitalCard::with([
+                'template',
+                'user.tenant'
+            ])
+                ->findOrFail($card_id);
+
+            return ResponseHandler::success('Public card retrieved', $card);
+
+        } catch (ModelNotFoundException $e) {
+            return ResponseHandler::notFound('Share link not found or inactive');
+        } catch (Throwable $e) {
+            return ResponseHandler::serverError(
+                'Failed to retrieve public card',
+                ['message' => $e->getMessage(), 'line' => $e->getLine()]
             );
         }
     }

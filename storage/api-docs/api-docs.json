@@ -2088,6 +2088,143 @@
                 ]
             }
         },
+        "/api/cards/public/{card_id}": {
+            "get": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "View a shared card publicly",
+                "description": "Fetches a card by its UUID and share token, if that share link is active.",
+                "operationId": "a94c83dcb272d329cd0281ef0fd1d262",
+                "parameters": [
+                    {
+                        "name": "card_id",
+                        "in": "path",
+                        "description": "The UUID of the card",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "share",
+                        "in": "query",
+                        "description": "The sharing_id token",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Public card retrieved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Public card retrieved"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/DigitalCard"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/cards/share": {
+            "post": {
+                "tags": [
+                    "Cards"
+                ],
+                "summary": "Enable (or re-enable) sharing for an existing card",
+                "description": "Idempotently creates or re-activates a share link for one of the user’s cards.",
+                "operationId": "c56f2b17b87aaf014268ab7b723c2331",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "card_id"
+                                ],
+                                "properties": {
+                                    "card_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "43590ed8-3785-4356-b3be-f61807cc71dd"
+                                    },
+                                    "shared_via": {
+                                        "description": "Optional. Channel for share tracking.",
+                                        "type": "string",
+                                        "example": "email"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Share link is now active",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean",
+                                            "example": true
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Share link enabled"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/CardSharing"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Forbidden — not your card"
+                    },
+                    "404": {
+                        "description": "Card not found"
+                    },
+                    "422": {
+                        "description": "Validation Error"
+                    },
+                    "500": {
+                        "description": "Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/api/features/create": {
             "post": {
                 "tags": [
@@ -7802,6 +7939,52 @@
                 "items": {
                     "type": "string"
                 }
+            },
+            "CardSharing": {
+                "title": "CardSharing",
+                "description": "A shareable link record for a digital card",
+                "properties": {
+                    "sharing_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "card_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "43590ed8-3785-4356-b3be-f61807cc71dd"
+                    },
+                    "share_link": {
+                        "type": "string",
+                        "format": "url",
+                        "example": "https://app.example.com/cards/public/43590ed8-3785-4356-b3be-f61807cc71dd?share=550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "shared_via": {
+                        "type": "string",
+                        "example": "email"
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2025-05-11T13:19:07Z"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2025-05-11T13:19:07Z"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": null,
+                        "nullable": true
+                    }
+                },
+                "type": "object"
             },
             "DigitalCard": {
                 "title": "DigitalCard",
