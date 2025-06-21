@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\Template;
+use App\Policies\TemplatePolicy;
 use Laravel\Passport\Passport;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Gate;

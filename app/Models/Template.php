@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
@@ -94,7 +95,7 @@ use Illuminate\Support\Str;
  */
 class Template extends Model
 {
-    use SoftDeletes;
+    use HasUuids, SoftDeletes;
 
     // ──────────────────────────────────────────────────────────
     // Table & primary key configuration
@@ -107,48 +108,43 @@ class Template extends Model
     // ──────────────────────────────────────────────────────────
     // Mass-assignable & casts
     // ──────────────────────────────────────────────────────────
+    protected $guarded = [
+        // no mass assignment on the PK
+    ];
+
     protected $fillable = [
         'template_id',
         'template_name',
         'business_type',
         'design',
+        'layout',
         'template_type',
     ];
 
     protected $casts = [
         'design'      => 'array',
+        'layout'      => 'array',
         'created_at'  => 'datetime',
         'updated_at'  => 'datetime',
         'deleted_at'  => 'datetime',
     ];
 
-    // ──────────────────────────────────────────────────────────
-    // Boot: auto-UUID + cascade soft-delete/restore
-    // ──────────────────────────────────────────────────────────
-    protected static function boot()
+    protected static function booted(): void
     {
-        parent::boot();
+        static::deleting(fn(self $model) => $model->cascadeDeleteDependents());
+        static::restoring(fn(self $model) => $model->cascadeRestoreDependents());
+    }
 
-        // Auto-generate UUID on create
-        static::creating(function ($model) {
-            if (! $model->{$model->getKeyName()}) {
-                $model->{$model->getKeyName()} = (string) Str::uuid();
-            }
-        });
+    private function cascadeDeleteDependents(): void
+    {
+        $this->digitalCards()->delete();
+        $this->websites()->delete();
+    }
 
-        // When a template is soft-deleted, soft-delete its dependents
-        static::deleting(function ($model) {
-            if (! $model->isForceDeleting()) {
-                $model->digitalCards()->delete();
-                $model->websites()->delete();
-            }
-        });
-
-        // When a template is restored, restore its dependents
-        static::restoring(function ($model) {
-            $model->digitalCards()->withTrashed()->restore();
-            $model->websites()->withTrashed()->restore();
-        });
+    private function cascadeRestoreDependents(): void
+    {
+        $this->digitalCards()->withTrashed()->restore();
+        $this->websites()->withTrashed()->restore();
     }
 
     // ──────────────────────────────────────────────────────────

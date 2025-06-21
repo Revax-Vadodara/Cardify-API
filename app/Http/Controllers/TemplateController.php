@@ -91,7 +91,7 @@ class TemplateController
     public function store(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (!$user || !$user->isSuperAdmin()) {
             return ResponseHandler::unauthorized('You must be logged in to create a template');
         }
 
@@ -99,6 +99,7 @@ class TemplateController
             'template_name' => 'required|string|max:100|unique:templates,template_name',
             'business_type' => 'required|string|max:50',
             'design' => 'required|array',
+            'layout' => 'required|array',
             'template_type' => 'nullable|string|max:20',
         ]);
 
@@ -114,6 +115,7 @@ class TemplateController
                 'template_name' => $data['template_name'],
                 'business_type' => $data['business_type'],
                 'design' => $data['design'],
+                'layout' => $data['layout'],
                 'template_type' => $data['template_type'] ?? null,
             ]);
 
@@ -193,8 +195,9 @@ class TemplateController
      */
     public function index(Request $request)
     {
-        if (!$request->user()) {
-            return ResponseHandler::unauthorized('You must be logged in to view templates');
+        $user = $request;
+        if (!$user || !$user->isSuperAdmin()) {
+            return ResponseHandler::unauthorized('You must be logged in to view this template');
         }
 
         $validator = Validator::make($request->all(), [
@@ -279,20 +282,18 @@ class TemplateController
      */
     public function show(Request $request, $template_id)
     {
-        // 1) Auth check
+
         if (!$request->user()) {
             return ResponseHandler::unauthorized('You must be logged in to view this template');
         }
 
         try {
-            // 2) Retrieve by UUID
             $template = Template::find($template_id);
 
             if (!$template) {
                 return ResponseHandler::notFound('Template not found');
             }
 
-            // 3) Return success
             return ResponseHandler::success(
                 'Template details',
                 $template,
@@ -406,62 +407,51 @@ class TemplateController
     public function update(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
-            return ResponseHandler::unauthorized(
-                'You must be logged in to update a template'
-            );
+        if (!$user || !$user->isSuperAdmin()) {
+            return ResponseHandler::unauthorized('You must be logged in as a super admin to update this template');
         }
 
         $validator = Validator::make($request->all(), [
             'template_id' => 'required|uuid|exists:templates,template_id',
-            'template_name' => 'required|string|max:100|unique:templates,template_name,'
-                . $request->input('template_id') . ',template_id',
+            'template_name' => 'required|string|max:100|unique:templates,template_name,' . $request->input('template_id') . ',template_id',
             'business_type' => 'required|string|max:50',
             'design' => 'required|array',
+            'layout' => 'required|array',
             'template_type' => 'nullable|string|max:20',
         ]);
 
         if ($validator->fails()) {
-            return ResponseHandler::validationError(
-                $validator->errors()
-            );
+            return ResponseHandler::validationError($validator->errors());
         }
+
         $data = $validator->validated();
 
         try {
             DB::beginTransaction();
 
-            $template = Template::where('template_id', $data['template_id'])
-                ->firstOrFail();
+            $template = Template::where('template_id', $data['template_id'])->firstOrFail();
 
             $template->update([
-                'template_name' => $data['template_name'],
-                'business_type' => $data['business_type'],
-                'design' => $data['design'],
-                'template_type' => $data['template_type'] ?? null,
+                'template_name'   => $data['template_name'],
+                'business_type'   => $data['business_type'],
+                'design'          => $data['design'],
+                'layout'          => $data['layout'],
+                'template_type'   => $data['template_type'] ?? null,
             ]);
 
             DB::commit();
 
-            return ResponseHandler::success(
-                'Template updated successfully',
-                $template
-            );
-
+            return ResponseHandler::success('Template updated successfully', $template);
         } catch (ModelNotFoundException $e) {
             DB::rollBack();
             return ResponseHandler::notFound('Template not found');
-
-        } catch (Throwable $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            return ResponseHandler::serverError(
-                'Failed to update template',
-                [
-                    'message' => $e->getMessage(),
-                    'line' => $e->getLine(),
-                    'exception' => get_class($e),
-                ]
-            );
+            return ResponseHandler::serverError('Failed to update template', [
+                'message' => $e->getMessage(),
+                'line'    => $e->getLine(),
+                'exception' => get_class($e),
+            ]);
         }
     }
 
@@ -521,11 +511,9 @@ class TemplateController
      */
     public function destroy(Request $request)
     {
-        $user = $request->user();
-        if (! $user) {
-            return ResponseHandler::unauthorized(
-                'You must be logged in to delete a template'
-            );
+        $user = $request;
+        if (!$user || !$user->isSuperAdmin()) {
+            return ResponseHandler::unauthorized('You must be logged in to view this template');
         }
 
         $validator = Validator::make($request->all(), [
